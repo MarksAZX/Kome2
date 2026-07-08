@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { ProfileSelector } from './components/ProfileSelector';
 import { Onboarding } from './components/Onboarding';
 import { MainApp } from './components/MainApp';
@@ -34,6 +35,7 @@ export default function App() {
           />
         ) : content}
       </div>
+      <Analytics />
     </div>
   );
 }
