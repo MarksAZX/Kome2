@@ -1,8 +1,8 @@
 import { motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
-import { Plus, User } from '@phosphor-icons/react';
-import { cn } from '../lib/utils';
+import { Plus } from '@phosphor-icons/react';
+import { cn, AVATAR_ICONS } from '../lib/utils';
 
 export function ProfileSelector({ onSelect, onNew }: { onSelect: (id: number) => void, onNew: () => void }) {
   const profiles = useLiveQuery(() => db.profiles.toArray());
@@ -17,7 +17,7 @@ export function ProfileSelector({ onSelect, onNew }: { onSelect: (id: number) =>
         <h1 className="text-3xl font-bold text-m3-on-background mb-2">Quem está usando?</h1>
         <p className="text-m3-on-surface-variant mb-12 text-center">Selecione seu perfil para acessar seus dados locais.</p>
 
-        <div className="grid grid-cols-2 gap-6 w-full place-items-center">
+        <div className="flex flex-wrap justify-center gap-8 w-full max-w-2xl">
           {profiles?.map((profile, i) => (
             <motion.div
               key={profile.id}
@@ -27,18 +27,22 @@ export function ProfileSelector({ onSelect, onNew }: { onSelect: (id: number) =>
               className="flex flex-col items-center gap-3 cursor-pointer group"
               onClick={() => profile.id && onSelect(profile.id)}
             >
-              <div className="w-24 h-24 rounded-full bg-m3-primary-container text-m3-on-primary-container flex items-center justify-center text-4xl shadow-lg group-hover:scale-105 transition-transform overflow-hidden">
+              <div className={`w-28 h-28 rounded-2xl flex items-center justify-center text-4xl shadow-md group-hover:shadow-xl group-hover:scale-105 transition-all overflow-hidden ${profile.avatarUrl ? 'bg-m3-primary-container text-m3-on-primary-container' : (AVATAR_ICONS[profile.iconName || 'User']?.bg || 'bg-blue-500/20')}`}>
                 {profile.avatarUrl ? (
                   <img src={profile.avatarUrl} alt={profile.name} className="w-full h-full object-cover" />
                 ) : (
-                  <User size={48} weight="fill" />
+                  (() => {
+                    const Icon = AVATAR_ICONS[profile.iconName || 'User']?.icon || AVATAR_ICONS.User.icon;
+                    const color = AVATAR_ICONS[profile.iconName || 'User']?.color || AVATAR_ICONS.User.color;
+                    return <Icon size={56} weight="fill" className={color} />;
+                  })()
                 )}
               </div>
-              <span className="text-m3-on-background font-medium text-lg">{profile.name}</span>
+              <span className="text-m3-on-surface-variant group-hover:text-m3-on-background font-medium text-lg transition-colors">{profile.name}</span>
             </motion.div>
           ))}
 
-          {(!profiles || profiles.length < 3) && (
+          {(!profiles || profiles.length < 5) && (
             <motion.div
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -46,10 +50,10 @@ export function ProfileSelector({ onSelect, onNew }: { onSelect: (id: number) =>
               className="flex flex-col items-center gap-3 cursor-pointer group"
               onClick={onNew}
             >
-              <div className="w-24 h-24 rounded-full border-2 border-dashed border-m3-outline flex items-center justify-center text-m3-on-surface-variant group-hover:border-m3-primary group-hover:text-m3-primary transition-colors">
-                <Plus size={40} weight="bold" />
+              <div className="w-28 h-28 rounded-2xl border-2 border-dashed border-m3-outline/50 flex items-center justify-center text-m3-on-surface-variant group-hover:border-m3-on-background group-hover:text-m3-on-background transition-colors group-hover:scale-105">
+                <Plus size={48} weight="bold" />
               </div>
-              <span className="text-m3-on-surface-variant font-medium text-lg">Novo Perfil</span>
+              <span className="text-m3-on-surface-variant group-hover:text-m3-on-background font-medium text-lg transition-colors">Adicionar</span>
             </motion.div>
           )}
         </div>

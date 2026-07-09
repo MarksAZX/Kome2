@@ -28,6 +28,10 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [weight, setWeight] = useState(profile.weight?.toString() || '');
   const [height, setHeight] = useState(profile.height?.toString() || '');
   const [goalCalories, setGoalCalories] = useState(profile.goalCalories?.toString() || '');
+  const [goalWater, setGoalWater] = useState(profile.goalWater?.toString() || '');
+  const [autoCalculateWater, setAutoCalculateWater] = useState(profile.autoCalculateWater ?? true);
+  const [customCupSize, setCustomCupSize] = useState(profile.customCupSize?.toString() || '');
+  
   const [avatarType, setAvatarType] = useState<'icon' | 'url'>(profile.avatarUrl ? 'url' : 'icon');
   const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl || '');
   const [selectedIcon, setSelectedIcon] = useState(profile.iconName || 'User');
@@ -37,11 +41,41 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
 
   const handleSave = async () => {
     if (profile.id) {
+      let finalWater = Number(goalWater);
+      let finalCalories = Number(goalCalories);
+      
+      if (autoCalculateWater) {
+        // Recalcular água e (opcionalmente) calorias se habilitado
+        const w = Number(weight) || 0;
+        const h = Number(height) || 0;
+        const a = profile.age || 25;
+        const s = profile.sex || 'M';
+        const f = profile.frequency || 3;
+        
+        let calcWater = Math.round(w * 35);
+        if (s === 'M') calcWater += 300;
+        calcWater += (f * 100);
+        finalWater = calcWater;
+        setGoalWater(calcWater.toString());
+        
+        let bmr = (10 * w) + (6.25 * h) - (5 * a);
+        bmr += s === 'M' ? 5 : -161;
+        let multiplier = 1.2;
+        if (f >= 1 && f <= 3) multiplier = 1.375;
+        else if (f >= 4 && f <= 5) multiplier = 1.55;
+        else if (f >= 6) multiplier = 1.725;
+        finalCalories = Math.round(bmr * multiplier); // Sem ajuste de meta, mantém
+        setGoalCalories(finalCalories.toString());
+      }
+
       await db.profiles.update(profile.id, {
         name,
         weight: Number(weight),
         height: Number(height),
-        goalCalories: Number(goalCalories),
+        goalCalories: finalCalories,
+        goalWater: finalWater,
+        autoCalculateWater,
+        customCupSize: customCupSize ? Number(customCupSize) : undefined,
         avatarUrl: avatarType === 'url' ? avatarUrl : undefined,
         iconName: avatarType === 'icon' ? selectedIcon : undefined,
         unitWeight,
@@ -57,9 +91,9 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const ActiveIcon = ActiveIconConfig.icon;
 
   return (
-    <div className="p-6 space-y-6 pb-32 h-full overflow-y-auto no-scrollbar">
+    <div className="p-4 space-y-5 pb-12 min-h-full">
       <header className="pt-2">
-        <h1 className="text-3xl font-bold text-m3-on-background tracking-tight">Configurações</h1>
+        <h1 className="text-2xl font-bold text-m3-on-background tracking-tight">Configurações</h1>
       </header>
 
       {/* Focus Mode Card */}
@@ -67,7 +101,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
         onClick={() => setIsFocusOpen(true)}
-        className="w-full bg-m3-primary-container text-m3-on-primary-container rounded-[32px] p-6 flex items-center justify-between shadow-sm border border-m3-outline/10"
+        className="w-full bg-m3-primary-container text-m3-on-primary-container rounded-2xl p-5 flex items-center justify-between shadow-sm border border-m3-outline/10"
       >
         <div className="flex items-center gap-4">
           <div className="p-3 bg-m3-on-primary-container text-m3-primary-container rounded-2xl">
@@ -82,7 +116,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
       </motion.button>
 
       {/* Profile Settings */}
-      <div className="bg-m3-surface-container rounded-[32px] p-6 shadow-sm border border-m3-outline/10">
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-xl font-bold text-m3-on-background">Seu Perfil</h2>
           {!isEditing ? (
@@ -113,7 +147,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
                 </div>
                 
                 {avatarType === 'icon' && (
-                  <div className="grid grid-cols-5 gap-3 p-4 bg-m3-surface-container-low rounded-[24px]">
+                  <div className="grid grid-cols-5 gap-3 p-4 bg-m3-surface-container-low rounded-xl">
                     {Object.entries(AVATAR_ICONS).map(([name, { icon: Icon, color, bg }]) => (
                       <button 
                         key={name}
@@ -197,10 +231,125 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
               type="number" 
               value={goalCalories} 
               onChange={e => setGoalCalories(e.target.value)}
-              disabled={!isEditing}
+              disabled={!isEditing || autoCalculateWater}
               className="w-full bg-m3-surface-container-low rounded-2xl px-4 py-3 text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary disabled:opacity-70 transition-all"
             />
           </div>
+
+          <div className="pt-2 border-t border-m3-outline/10">
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-sm font-bold text-m3-on-background ml-1">Cálculo Automático</label>
+              <div 
+                onClick={() => isEditing && setAutoCalculateWater(!autoCalculateWater)}
+                className={`w-12 h-6 rounded-full flex items-center p-1 cursor-pointer transition-colors ${autoCalculateWater ? 'bg-m3-primary' : 'bg-m3-surface-container-highest'} ${!isEditing && 'opacity-50 pointer-events-none'}`}
+              >
+                <div className={`w-4 h-4 rounded-full bg-m3-on-primary transition-transform ${autoCalculateWater ? 'translate-x-6' : 'translate-x-0'}`} />
+              </div>
+            </div>
+            <p className="text-xs text-m3-on-surface-variant ml-1 mb-4">Atualiza suas metas de calorias e água com base no seu peso e altura.</p>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta de Água (ml)</label>
+                <input 
+                  type="number" 
+                  value={goalWater} 
+                  onChange={e => setGoalWater(e.target.value)}
+                  disabled={!isEditing || autoCalculateWater}
+                  className="w-full bg-m3-surface-container-low rounded-2xl px-4 py-3 text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary disabled:opacity-70 transition-all"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Copo Personalizado (ml)</label>
+                <input 
+                  type="number" 
+                  value={customCupSize} 
+                  onChange={e => setCustomCupSize(e.target.value)}
+                  disabled={!isEditing}
+                  placeholder="Ex: 400"
+                  className="w-full bg-m3-surface-container-low rounded-2xl px-4 py-3 text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary disabled:opacity-70 transition-all"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10">
+        <h2 className="text-xl font-bold text-m3-on-background mb-4">Dados e Backup</h2>
+        <p className="text-sm text-m3-on-surface-variant mb-6">Mantenha seus dados seguros exportando um backup. Você pode importar este arquivo mais tarde para restaurar seu progresso.</p>
+        
+        <div className="flex flex-col gap-3">
+          <button 
+            onClick={async () => {
+              try {
+                if (!profile.id) return;
+                const foods = await db.foods.where('profileId').equals(profile.id).toArray();
+                const waterLogs = await db.waterLogs.where('profileId').equals(profile.id).toArray();
+                const tasks = await db.tasks.where('profileId').equals(profile.id).toArray();
+                const sessions = await db.sessions.where('profileId').equals(profile.id).toArray();
+                const templates = await db.templates.where('profileId').equals(profile.id).toArray();
+                
+                const exportData = {
+                  profile, foods, waterLogs, tasks, sessions, templates, timestamp: Date.now()
+                };
+                
+                const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `kome_backup_${profile.name}_${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+              } catch (e) {
+                console.error('Export failed', e);
+                alert('Falha ao exportar backup.');
+              }
+            }}
+            className="w-full bg-m3-surface-container-high hover:bg-m3-surface-container-highest text-m3-on-surface font-bold py-4 px-4 rounded-2xl transition-colors flex items-center justify-center gap-2"
+          >
+            <FloppyDisk size={20} weight="bold" />
+            Exportar Backup (JSON)
+          </button>
+          
+          <label className="w-full bg-m3-surface-container-high hover:bg-m3-surface-container-highest text-m3-on-surface font-bold py-4 px-4 rounded-2xl transition-colors flex items-center justify-center gap-2 cursor-pointer">
+            <input 
+              type="file" 
+              accept=".json" 
+              className="hidden" 
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file || !profile.id) return;
+                try {
+                  const text = await file.text();
+                  const data = JSON.parse(text);
+                  
+                  if (data.foods) {
+                    await db.foods.bulkAdd(data.foods.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
+                  }
+                  if (data.waterLogs) {
+                    await db.waterLogs.bulkAdd(data.waterLogs.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
+                  }
+                  if (data.tasks) {
+                    await db.tasks.bulkAdd(data.tasks.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
+                  }
+                  if (data.sessions) {
+                    await db.sessions.bulkAdd(data.sessions.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
+                  }
+                  if (data.templates) {
+                    await db.templates.bulkAdd(data.templates.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
+                  }
+                  alert('Backup importado com sucesso!');
+                } catch (err) {
+                  console.error('Import failed', err);
+                  alert('Falha ao importar arquivo. Verifique se é um backup válido.');
+                }
+              }}
+            />
+            Importar Backup
+          </label>
         </div>
       </div>
 

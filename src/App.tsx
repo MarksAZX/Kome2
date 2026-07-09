@@ -1,11 +1,22 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ProfileSelector } from './components/ProfileSelector';
 import { Onboarding } from './components/Onboarding';
 import { MainApp } from './components/MainApp';
 
 export default function App() {
-  const [activeProfileId, setActiveProfileId] = useState<number | null>(null);
+  const [activeProfileId, setActiveProfileId] = useState<number | null>(() => {
+    const saved = localStorage.getItem('kome_activeProfileId');
+    return saved ? parseInt(saved, 10) : null;
+  });
   const [isCreating, setIsCreating] = useState(false);
+
+  useEffect(() => {
+    if (activeProfileId !== null) {
+      localStorage.setItem('kome_activeProfileId', activeProfileId.toString());
+    } else {
+      localStorage.removeItem('kome_activeProfileId');
+    }
+  }, [activeProfileId]);
 
   // If a profile is selected, show Main App
   // Rendering handled at bottom

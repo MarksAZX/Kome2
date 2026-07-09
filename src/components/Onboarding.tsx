@@ -1,224 +1,408 @@
-import { useState, useEffect } from 'react';
-import type { ElementType } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { db } from '../db';
-import { ArrowRight, CaretLeft, ImageSquare, User, Alien, Cat, Dog, Robot, Smiley, Ghost, Star, Flower, Fire, HandWaving, Ruler, TrendDown, TrendUp, Handshake, Scales } from '@phosphor-icons/react';
-import { calculateBMI } from '../lib/utils';
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { db } from "../db";
+import {
+  ArrowRight,
+  CaretLeft,
+  HandWaving,
+  UserList,
+  Ruler,
+  Target,
+  TrendDown,
+  TrendUp,
+  Handshake,
+  Plus,
+  Minus,
+  Scales,
+} from "@phosphor-icons/react";
+import { calculateBMI } from "../lib/utils";
 
-export const AVATAR_ICONS: Record<string, { icon: ElementType, color: string, bg: string }> = {
-  User: { icon: User, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-  Alien: { icon: Alien, color: 'text-green-500', bg: 'bg-green-500/10' },
-  Cat: { icon: Cat, color: 'text-orange-400', bg: 'bg-orange-400/10' },
-  Dog: { icon: Dog, color: 'text-amber-600', bg: 'bg-amber-600/10' },
-  Robot: { icon: Robot, color: 'text-cyan-400', bg: 'bg-cyan-400/10' },
-  Smiley: { icon: Smiley, color: 'text-yellow-400', bg: 'bg-yellow-400/10' },
-  Ghost: { icon: Ghost, color: 'text-purple-400', bg: 'bg-purple-400/10' },
-  Star: { icon: Star, color: 'text-yellow-500', bg: 'bg-yellow-500/10' },
-  Flower: { icon: Flower, color: 'text-pink-400', bg: 'bg-pink-400/10' },
-  Fire: { icon: Fire, color: 'text-red-500', bg: 'bg-red-500/10' }
-};
-
-export function Onboarding({ onBack, onComplete }: { onBack: () => void, onComplete: (id: number) => void }) {
+export function Onboarding({
+  onBack,
+  onComplete,
+}: {
+  onBack: () => void;
+  onComplete: (id: number) => void;
+}) {
   const [step, setStep] = useState(1);
-  const [name, setName] = useState('');
-  const [weight, setWeight] = useState('');
-  const [height, setHeight] = useState('');
-  const [avatarType, setAvatarType] = useState<'icon' | 'url'>('icon');
-  const [avatarUrl, setAvatarUrl] = useState('');
-  const [selectedIcon, setSelectedIcon] = useState('User');
-  const [goal, setGoal] = useState<'lose' | 'maintain' | 'gain'>('maintain');
-  const [goalCalories, setGoalCalories] = useState('2000');
 
+  // 2. Estado centralizado
+  const [form, setForm] = useState({
+    name: "",
+    sex: "M" as "M" | "F",
+    age: 25,
+    weight: 70,
+    height: 170,
+    frequency: 3,
+    goal: "maintain" as "lose" | "maintain" | "gain",
+    calories: 2000,
+    water: 2500,
+  });
+
+  const updateForm = (updates: Partial<typeof form>) => {
+    setForm((prev) => ({ ...prev, ...updates }));
+  };
+
+  // Cálculos dinâmicos
   useEffect(() => {
-    if (weight && height) {
-      const w = Number(weight) || 0;
-      const tdee = Math.round(w * 22 * 1.55);
-      let calculated = tdee;
-      if (goal === 'lose') calculated -= 500;
-      if (goal === 'gain') calculated += 500;
-      setGoalCalories(calculated.toString());
+    const { weight, height, age, sex, frequency, goal } = form;
+    if (weight && height && age) {
+      // 1. Calorias (Mifflin-St Jeor)
+      let bmr = 10 * weight + 6.25 * height - 5 * age;
+      bmr += sex === "M" ? 5 : -161;
+
+      let multiplier = 1.2;
+      if (frequency >= 1 && frequency <= 3) multiplier = 1.375;
+      else if (frequency >= 4 && frequency <= 5) multiplier = 1.55;
+      else if (frequency >= 6) multiplier = 1.725;
+
+      let calcCalories = Math.round(bmr * multiplier);
+      if (goal === "lose") calcCalories -= 500;
+      if (goal === "gain") calcCalories += 500;
+
+      // 5. Água (35ml por kg + ajustes)
+      let calcWater = Math.round(weight * 35);
+      if (sex === "M") calcWater += 300; // Ajuste leve para homens
+      calcWater += frequency * 100; // 100ml extras por dia de treino semanal
+
+      updateForm({ calories: calcCalories, water: calcWater });
     }
-  }, [weight, height, goal]);
+  }, [form.weight, form.height, form.age, form.sex, form.frequency, form.goal]);
 
   const handleSave = async () => {
     const id = await db.profiles.add({
-      name,
-      weight: Number(weight) || 0,
-      height: Number(height) || 0,
-      avatarUrl: avatarType === 'url' ? avatarUrl : undefined,
-      iconName: avatarType === 'icon' ? selectedIcon : undefined,
-      goalCalories: Number(goalCalories) || 2000,
-      goalWater: 2000
+      name: form.name,
+      sex: form.sex,
+      age: form.age,
+      frequency: form.frequency,
+      weight: form.weight,
+      height: form.height,
+      iconName: "User", // Removida etapa do avatar (Padrão inicial)
+      goalCalories: form.calories,
+      goalWater: form.water,
+      autoCalculateWater: true,
     });
-    
-    const today = new Date().toISOString().split('T')[0];
+
+    const today = new Date().toISOString().split("T")[0];
     await db.tasks.add({
       profileId: id as number,
-      title: 'Explorar o Kome',
+      title: "Explorar o Kome",
       completed: false,
-      category: 'personal',
+      category: "personal",
       timestamp: Date.now(),
-      dateStr: today
+      dateStr: today,
     });
 
     onComplete(id as number);
   };
 
   const renderStep = () => {
-    switch(step) {
+    switch (step) {
       case 1:
         return (
-          <motion.div key="1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-8 absolute inset-0 pt-20 px-6">
-            <div className="w-16 h-16 bg-m3-tertiary-container text-m3-on-tertiary-container rounded-full flex items-center justify-center mb-6 shadow-sm">
-              <HandWaving size={32} weight="duotone" />
-            </div>
-            <h1 className="text-4xl font-bold text-m3-on-background leading-tight tracking-tight">Como podemos te chamar?</h1>
-            <p className="text-m3-on-surface-variant text-lg">Vamos criar um espaço totalmente seu.</p>
-            <input 
-              type="text" 
-              value={name}
-              onChange={e => setName(e.target.value)}
-              placeholder="Digite seu nome..."
-              className="w-full bg-m3-surface-container-highest rounded-[28px] px-6 py-5 text-2xl font-medium text-m3-on-background outline-none focus:ring-4 focus:ring-m3-primary/30 transition-all border border-transparent focus:border-m3-primary"
+          <motion.div
+            key="1"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-4 absolute inset-0 pt-8 px-5"
+          >
+            <HandWaving
+              size={28}
+              weight="duotone"
+              className="text-m3-primary mb-2"
+            />
+            <h1 className="text-2xl font-bold text-m3-on-background">
+              Como podemos te chamar?
+            </h1>
+            <p className="text-sm text-m3-on-surface-variant mb-6">
+              Vamos criar um espaço só seu.
+            </p>
+
+            <input
+              type="text"
+              value={form.name}
+              onChange={(e) => updateForm({ name: e.target.value })}
+              placeholder="Seu nome"
+              className="w-full h-14 bg-m3-surface-container rounded-2xl px-4 text-lg text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary/50 transition-all"
               autoFocus
             />
           </motion.div>
         );
+
       case 2:
-        const bmiData = calculateBMI(Number(weight), Number(height));
         return (
-          <motion.div key="2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-8 absolute inset-0 pt-20 px-6">
-            <div className="w-16 h-16 bg-m3-secondary-container text-m3-on-secondary-container rounded-full flex items-center justify-center mb-6 shadow-sm">
-              <Ruler size={32} weight="duotone" />
-            </div>
-            <h1 className="text-4xl font-bold text-m3-on-background leading-tight tracking-tight">Suas medidas</h1>
-            <p className="text-m3-on-surface-variant text-lg">Precisamos disso para calcular seu metabolismo basal com precisão.</p>
-            
-            <div className="flex gap-4">
-              <div className="flex-1 bg-m3-surface-container p-4 rounded-3xl">
-                <label className="text-xs font-bold text-m3-on-surface-variant mb-2 block uppercase tracking-wider">Peso (kg)</label>
-                <input type="number" value={weight} onChange={e => setWeight(e.target.value)} placeholder="0.0" className="w-full bg-m3-surface-container-highest rounded-2xl px-4 py-3 text-2xl font-black text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary transition-all" />
-              </div>
-              <div className="flex-1 bg-m3-surface-container p-4 rounded-3xl">
-                <label className="text-xs font-bold text-m3-on-surface-variant mb-2 block uppercase tracking-wider">Altura (cm)</label>
-                <input type="number" value={height} onChange={e => setHeight(e.target.value)} placeholder="0" className="w-full bg-m3-surface-container-highest rounded-2xl px-4 py-3 text-2xl font-black text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary transition-all" />
-              </div>
+          <motion.div
+            key="2"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6 absolute inset-0 pt-8 px-5"
+          >
+            <UserList
+              size={28}
+              weight="duotone"
+              className="text-m3-primary mb-2"
+            />
+            <h1 className="text-2xl font-bold text-m3-on-background">
+              Sobre você
+            </h1>
+            <p className="text-sm text-m3-on-surface-variant">
+              Esses dados ajudam a personalizar suas metas.
+            </p>
+
+            {/* Sexo (Botões segmentados nativos) */}
+            <div className="flex p-1 bg-m3-surface-container-low rounded-2xl">
+              <button
+                onClick={() => updateForm({ sex: "M" })}
+                className={`flex-1 py-3 rounded-[14px] text-sm font-semibold transition-all ${form.sex === "M" ? "bg-m3-primary text-m3-on-primary shadow-sm" : "text-m3-on-surface-variant"}`}
+              >
+                Masculino
+              </button>
+              <button
+                onClick={() => updateForm({ sex: "F" })}
+                className={`flex-1 py-3 rounded-[14px] text-sm font-semibold transition-all ${form.sex === "F" ? "bg-m3-primary text-m3-on-primary shadow-sm" : "text-m3-on-surface-variant"}`}
+              >
+                Feminino
+              </button>
             </div>
 
-            {weight && height && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-gradient-to-br from-m3-surface-container-high to-m3-surface-container p-5 rounded-3xl shadow-sm border border-m3-outline/10">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className={`p-2 rounded-xl bg-m3-surface ${bmiData.color}`}>
-                    <Scales size={20} weight="fill" />
-                  </div>
-                  <span className="text-m3-on-surface-variant text-sm font-bold uppercase tracking-wider">Seu IMC Atual</span>
+            {/* Idade (Stepper em vez de Slider) */}
+            <div className="flex items-center justify-between bg-m3-surface-container p-4 rounded-2xl">
+              <span className="font-medium text-m3-on-surface">Idade</span>
+              <div className="flex items-center gap-4">
+                <button
+                  onClick={() =>
+                    updateForm({ age: Math.max(10, form.age - 1) })
+                  }
+                  className="p-2 bg-m3-surface-container-high rounded-full active:bg-m3-surface-variant transition-colors"
+                >
+                  <Minus size={16} weight="bold" />
+                </button>
+                <span className="w-8 text-center text-xl font-bold">
+                  {form.age}
+                </span>
+                <button
+                  onClick={() =>
+                    updateForm({ age: Math.min(100, form.age + 1) })
+                  }
+                  className="p-2 bg-m3-surface-container-high rounded-full active:bg-m3-surface-variant transition-colors"
+                >
+                  <Plus size={16} weight="bold" />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        );
+
+      case 3:
+        const bmiData =
+          form.weight && form.height
+            ? calculateBMI(form.weight, form.height)
+            : null;
+        return (
+          <motion.div
+            key="3"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-4 absolute inset-0 pt-8 px-5"
+          >
+            <Ruler
+              size={28}
+              weight="duotone"
+              className="text-m3-primary mb-2"
+            />
+            <h1 className="text-2xl font-bold text-m3-on-background">
+              Suas medidas
+            </h1>
+
+            {/* Peso com Input Numérico Nativo */}
+            <div className="flex items-center bg-m3-surface-container p-4 rounded-2xl">
+              <span className="flex-1 font-medium text-m3-on-surface">
+                Peso (kg)
+              </span>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={form.weight || ""}
+                onChange={(e) => updateForm({ weight: Number(e.target.value) })}
+                className="w-20 bg-transparent text-right text-xl font-bold text-m3-on-background outline-none"
+              />
+            </div>
+
+            {/* Altura com Input Numérico Nativo */}
+            <div className="flex items-center bg-m3-surface-container p-4 rounded-2xl">
+              <span className="flex-1 font-medium text-m3-on-surface">
+                Altura (cm)
+              </span>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={form.height || ""}
+                onChange={(e) => updateForm({ height: Number(e.target.value) })}
+                className="w-20 bg-transparent text-right text-xl font-bold text-m3-on-background outline-none"
+              />
+            </div>
+
+            {/* Feedback Visual do IMC Menor e mais limpo */}
+            {bmiData && (
+              <motion.div
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-m3-surface-container-low p-4 rounded-2xl flex items-center justify-between border border-m3-surface-variant/30"
+              >
+                <div className="flex items-center gap-2">
+                  <Scales
+                    size={20}
+                    className={bmiData.color}
+                    weight="duotone"
+                  />
+                  <span className="text-sm font-medium text-m3-on-surface-variant">
+                    IMC {bmiData.bmi}
+                  </span>
                 </div>
-                <div className="flex items-baseline gap-2 mt-2">
-                  <span className="text-4xl font-black text-m3-on-background">{bmiData.bmi}</span>
-                  <span className={`font-bold text-lg ${bmiData.color}`}>{bmiData.label}</span>
-                </div>
+                <span className={`text-sm font-bold ${bmiData.color}`}>
+                  {bmiData.label}
+                </span>
               </motion.div>
             )}
           </motion.div>
         );
-      case 3:
-        return (
-          <motion.div key="3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6 absolute inset-0 pt-20 px-6 overflow-y-auto pb-32 no-scrollbar">
-            <h1 className="text-4xl font-bold text-m3-on-background leading-tight tracking-tight">Sua identidade</h1>
-            <p className="text-m3-on-surface-variant text-lg">Escolha como você quer ser visto.</p>
-            
-            <div className="flex gap-4 mb-4 p-1 bg-m3-surface-container-low rounded-3xl">
-              <button onClick={() => setAvatarType('icon')} className={`flex-1 py-3 rounded-[20px] font-bold text-sm transition-all ${avatarType === 'icon' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'text-m3-on-surface-variant hover:text-m3-on-background'}`}>
-                Ícones
-              </button>
-              <button onClick={() => setAvatarType('url')} className={`flex-1 py-3 rounded-[20px] font-bold text-sm transition-all ${avatarType === 'url' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'text-m3-on-surface-variant hover:text-m3-on-background'}`}>
-                Link (URL)
-              </button>
-            </div>
 
-            {avatarType === 'icon' && (
-              <div className="grid grid-cols-4 gap-4">
-                {Object.entries(AVATAR_ICONS).map(([name, { icon: Icon, color, bg }]) => (
-                  <button 
-                    key={name}
-                    onClick={() => setSelectedIcon(name)}
-                    className={`aspect-square rounded-[24px] flex items-center justify-center transition-all duration-300 ${selectedIcon === name ? `${bg} shadow-lg shadow-${color.split('-')[1]}-500/30 scale-110 border border-${color.split('-')[1]}-500/50` : 'bg-m3-surface-container-high text-m3-on-surface-variant hover:bg-m3-surface-container-highest hover:scale-105'}`}
-                  >
-                    <Icon size={36} weight={selectedIcon === name ? "fill" : "duotone"} className={selectedIcon === name ? color : ''} />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {avatarType === 'url' && (
-              <div className="space-y-4">
-                <input 
-                  type="url" 
-                  value={avatarUrl}
-                  onChange={e => setAvatarUrl(e.target.value)}
-                  placeholder="Cole a URL da imagem aqui"
-                  className="w-full bg-m3-surface-container-highest rounded-3xl px-6 py-5 text-m3-on-background outline-none focus:ring-4 focus:ring-m3-primary/30 border border-transparent focus:border-m3-primary transition-all"
-                />
-                
-                {avatarUrl && (
-                  <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex justify-center mt-8">
-                    <div className="p-2 bg-m3-surface-container rounded-full shadow-2xl">
-                      <img src={avatarUrl} alt="Preview" className="w-40 h-40 rounded-full object-cover border-4 border-m3-background" onError={(e) => { e.currentTarget.src = ''; setAvatarUrl(''); }} />
-                    </div>
-                  </motion.div>
-                )}
-              </div>
-            )}
-          </motion.div>
-        );
       case 4:
         return (
-          <motion.div key="4" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-8 absolute inset-0 pt-20 px-6 overflow-y-auto pb-32 no-scrollbar">
-            <h1 className="text-4xl font-bold text-m3-on-background leading-tight tracking-tight">Suas Metas</h1>
-            <p className="text-m3-on-surface-variant text-lg">Qual seu principal objetivo agora?</p>
-            
-            <div className="flex flex-col gap-4">
-              <button onClick={() => setGoal('lose')} className={`p-5 rounded-[28px] text-left border-2 transition-all flex items-center gap-4 ${goal === 'lose' ? 'border-m3-primary bg-m3-primary/10 text-m3-on-background' : 'border-transparent bg-m3-surface-container text-m3-on-surface-variant hover:bg-m3-surface-container-high'}`}>
-                <div className={`p-3 rounded-full ${goal === 'lose' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container-highest'}`}>
-                  <TrendDown size={24} weight={goal === 'lose' ? 'bold' : 'duotone'} />
-                </div>
-                <div>
-                  <span className="font-bold block text-lg">Perder Peso</span>
-                  <span className="text-sm opacity-80">Déficit calórico saudável</span>
-                </div>
+          <motion.div
+            key="4"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6 absolute inset-0 pt-8 px-5 overflow-y-auto pb-24 no-scrollbar"
+          >
+            <Target
+              size={28}
+              weight="duotone"
+              className="text-m3-primary mb-2"
+            />
+            <h1 className="text-2xl font-bold text-m3-on-background">
+              Rotina e Metas
+            </h1>
+
+            {/* Frequência (Stepper Nativo) */}
+            <div className="flex items-center justify-between bg-m3-surface-container p-4 rounded-2xl">
+              <div>
+                <span className="block font-medium text-m3-on-surface">
+                  Treinos por semana
+                </span>
+                <span className="text-xs text-m3-on-surface-variant">
+                  0 a 7 dias
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() =>
+                    updateForm({ frequency: Math.max(0, form.frequency - 1) })
+                  }
+                  className="p-2 bg-m3-surface-container-high rounded-full"
+                >
+                  <Minus size={16} />
+                </button>
+                <span className="w-6 text-center text-lg font-bold">
+                  {form.frequency}
+                </span>
+                <button
+                  onClick={() =>
+                    updateForm({ frequency: Math.min(7, form.frequency + 1) })
+                  }
+                  className="p-2 bg-m3-surface-container-high rounded-full"
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Objetivos Compactos */}
+            <div className="space-y-2">
+              <span className="text-sm font-medium text-m3-on-surface-variant px-1">
+                Seu objetivo principal
+              </span>
+
+              <button
+                onClick={() => updateForm({ goal: "lose" })}
+                className={`w-full p-4 rounded-2xl text-left border-2 transition-all flex items-center gap-3 ${form.goal === "lose" ? "border-m3-primary bg-m3-primary/10" : "border-transparent bg-m3-surface-container"}`}
+              >
+                <TrendDown
+                  size={20}
+                  className={
+                    form.goal === "lose"
+                      ? "text-m3-primary"
+                      : "text-m3-on-surface-variant"
+                  }
+                />
+                <span
+                  className={`font-semibold text-sm ${form.goal === "lose" ? "text-m3-primary" : "text-m3-on-surface"}`}
+                >
+                  Perder Peso
+                </span>
               </button>
-              
-              <button onClick={() => setGoal('maintain')} className={`p-5 rounded-[28px] text-left border-2 transition-all flex items-center gap-4 ${goal === 'maintain' ? 'border-m3-primary bg-m3-primary/10 text-m3-on-background' : 'border-transparent bg-m3-surface-container text-m3-on-surface-variant hover:bg-m3-surface-container-high'}`}>
-                <div className={`p-3 rounded-full ${goal === 'maintain' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container-highest'}`}>
-                  <Handshake size={24} weight={goal === 'maintain' ? 'bold' : 'duotone'} />
-                </div>
-                <div>
-                  <span className="font-bold block text-lg">Manter o Peso</span>
-                  <span className="text-sm opacity-80">Equilíbrio energético diário</span>
-                </div>
+
+              <button
+                onClick={() => updateForm({ goal: "maintain" })}
+                className={`w-full p-4 rounded-2xl text-left border-2 transition-all flex items-center gap-3 ${form.goal === "maintain" ? "border-m3-primary bg-m3-primary/10" : "border-transparent bg-m3-surface-container"}`}
+              >
+                <Handshake
+                  size={20}
+                  className={
+                    form.goal === "maintain"
+                      ? "text-m3-primary"
+                      : "text-m3-on-surface-variant"
+                  }
+                />
+                <span
+                  className={`font-semibold text-sm ${form.goal === "maintain" ? "text-m3-primary" : "text-m3-on-surface"}`}
+                >
+                  Manter Peso
+                </span>
               </button>
-              
-              <button onClick={() => setGoal('gain')} className={`p-5 rounded-[28px] text-left border-2 transition-all flex items-center gap-4 ${goal === 'gain' ? 'border-m3-primary bg-m3-primary/10 text-m3-on-background' : 'border-transparent bg-m3-surface-container text-m3-on-surface-variant hover:bg-m3-surface-container-high'}`}>
-                <div className={`p-3 rounded-full ${goal === 'gain' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container-highest'}`}>
-                  <TrendUp size={24} weight={goal === 'gain' ? 'bold' : 'duotone'} />
-                </div>
-                <div>
-                  <span className="font-bold block text-lg">Ganhar Massa</span>
-                  <span className="text-sm opacity-80">Superávit para hipertrofia</span>
-                </div>
+
+              <button
+                onClick={() => updateForm({ goal: "gain" })}
+                className={`w-full p-4 rounded-2xl text-left border-2 transition-all flex items-center gap-3 ${form.goal === "gain" ? "border-m3-primary bg-m3-primary/10" : "border-transparent bg-m3-surface-container"}`}
+              >
+                <TrendUp
+                  size={20}
+                  className={
+                    form.goal === "gain"
+                      ? "text-m3-primary"
+                      : "text-m3-on-surface-variant"
+                  }
+                />
+                <span
+                  className={`font-semibold text-sm ${form.goal === "gain" ? "text-m3-primary" : "text-m3-on-surface"}`}
+                >
+                  Ganhar Massa
+                </span>
               </button>
             </div>
 
-            <div className="bg-m3-surface-container p-6 rounded-[32px] mt-4 border border-m3-outline/5 shadow-sm">
-              <label className="text-xs text-m3-on-surface-variant font-bold mb-4 block uppercase tracking-wider">Meta Diária de Calorias</label>
-              <div className="flex items-center gap-3">
-                <input 
-                  type="number" 
-                  value={goalCalories}
-                  onChange={e => setGoalCalories(e.target.value)}
-                  className="w-full bg-m3-surface-container-highest rounded-[20px] px-6 py-4 text-4xl font-black text-m3-on-background outline-none focus:ring-2 focus:ring-m3-primary transition-all"
-                />
-                <span className="text-m3-on-surface-variant font-bold text-lg">kcal</span>
+            {/* Resumo Discreto das Metas calculadas */}
+            <div className="bg-m3-primary/10 p-4 rounded-2xl flex justify-around items-center">
+              <div className="text-center">
+                <span className="block text-xs text-m3-on-surface-variant uppercase font-bold">
+                  Calorias
+                </span>
+                <span className="text-lg font-black text-m3-primary">
+                  {form.calories}
+                </span>
+              </div>
+              <div className="w-px h-8 bg-m3-primary/20"></div>
+              <div className="text-center">
+                <span className="block text-xs text-m3-on-surface-variant uppercase font-bold">
+                  Água (ml)
+                </span>
+                <span className="text-lg font-black text-blue-500">
+                  {form.water}
+                </span>
               </div>
             </div>
           </motion.div>
@@ -227,36 +411,48 @@ export function Onboarding({ onBack, onComplete }: { onBack: () => void, onCompl
   };
 
   return (
-    <div className="flex flex-col h-full bg-m3-background relative overflow-hidden rounded-inherit">
-      <div className="absolute top-0 left-0 right-0 h-20 flex items-center px-4 z-20">
+    <div className="flex flex-col h-full bg-m3-background relative overflow-hidden">
+      {/* App Bar Minimalista */}
+      <div className="h-14 flex items-center px-2 z-20 shrink-0">
         {step > 1 && (
-          <button onClick={() => setStep(step - 1)} className="p-3 text-m3-on-surface-variant hover:text-m3-on-background rounded-full bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors shadow-sm">
-            <CaretLeft size={24} weight="bold" />
+          <button
+            onClick={() => setStep(step - 1)}
+            className="p-2 text-m3-on-surface-variant hover:bg-m3-surface-container rounded-full transition-colors"
+          >
+            <CaretLeft size={24} />
           </button>
         )}
       </div>
 
+      {/* Conteúdo com posicionamento Absolute para animações fluidas */}
       <div className="flex-1 relative">
-        <AnimatePresence mode="wait">
-          {renderStep()}
-        </AnimatePresence>
+        <AnimatePresence mode="wait">{renderStep()}</AnimatePresence>
       </div>
 
-      <div className="p-6 pb-8 z-10 bg-gradient-to-t from-m3-background via-m3-background to-transparent relative">
-        <div className="flex justify-center gap-2 mb-6">
-          {[1,2,3,4].map(s => (
-            <div key={s} className={`h-2 rounded-full transition-all duration-300 ${step === s ? 'w-8 bg-m3-primary' : step > s ? 'w-4 bg-m3-primary/30' : 'w-4 bg-m3-surface-container-high'}`} />
+      {/* Bottom Bar estilo Nativo Android (Em vez de botões gigantes na tela toda) */}
+      <div className="p-4 bg-m3-background border-t border-m3-surface-container shrink-0 z-20 flex items-center justify-between">
+        <div className="flex gap-1.5 px-2">
+          {[1, 2, 3, 4].map((s) => (
+            <div
+              key={s}
+              className={`h-1.5 rounded-full transition-all duration-300 ${step === s ? "w-6 bg-m3-primary" : step > s ? "w-2 bg-m3-primary/40" : "w-2 bg-m3-surface-container-highest"}`}
+            />
           ))}
         </div>
-        <button 
+
+        <button
           onClick={() => {
             if (step < 4) setStep(step + 1);
             else handleSave();
           }}
-          disabled={(step === 1 && !name.trim()) || (step === 2 && (!weight || !height)) || (step === 3 && avatarType === 'url' && !avatarUrl)}
-          className="w-full h-16 bg-m3-primary text-m3-on-primary rounded-[24px] text-xl font-bold flex items-center justify-center gap-2 disabled:opacity-50 transition-all shadow-lg shadow-m3-primary/20 active:scale-[0.98]"
+          disabled={
+            (step === 1 && !form.name.trim()) ||
+            (step === 3 && (!form.weight || !form.height))
+          }
+          className="h-12 px-6 bg-m3-primary text-m3-on-primary rounded-full text-sm font-bold flex items-center gap-2 disabled:opacity-50 transition-transform active:scale-95"
         >
-          {step < 4 ? 'Continuar' : 'Começar Agora'} <ArrowRight size={24} weight="bold" />
+          {step < 4 ? "Avançar" : "Concluir"}
+          {step < 4 && <ArrowRight size={18} weight="bold" />}
         </button>
       </div>
     </div>

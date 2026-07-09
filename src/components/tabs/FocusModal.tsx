@@ -51,14 +51,14 @@ export function FocusModal({ profile, onClose }: { profile: UserProfile, onClose
       initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25 }}
       className="absolute inset-0 bg-m3-background z-50 flex flex-col"
     >
-      <header className="flex justify-between items-center p-6">
-        <h1 className="text-2xl font-bold text-m3-on-background tracking-tight">Modo Foco</h1>
-        <button onClick={onClose} className="p-2 rounded-full bg-m3-surface-container-high text-m3-on-surface hover:bg-m3-surface-container-highest transition-colors">
-          <X size={24} weight="bold" />
+      <header className="flex justify-between items-center p-4 pt-6">
+        <h1 className="text-xl font-bold text-m3-on-background tracking-tight">Modo Foco</h1>
+        <button onClick={onClose} className="p-1.5 rounded-full bg-m3-surface-container-high text-m3-on-surface hover:bg-m3-surface-container-highest transition-colors">
+          <X size={20} weight="bold" />
         </button>
       </header>
 
-      <div className="flex-1 p-6 flex flex-col items-center justify-center pb-24">
+      <div className="flex-1 p-4 flex flex-col items-center justify-center pb-24">
         <div className="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center">
           <svg className="absolute inset-0 w-full h-full transform -rotate-90">
             <circle cx="50%" cy="50%" r="45%" stroke="currentColor" strokeWidth="8" fill="transparent" className="text-m3-surface-container" />

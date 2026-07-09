@@ -14,6 +14,11 @@ export interface UserProfile {
   foodLayout?: string[];
   foodWidgetSizes?: Record<string, 'small' | 'large'>;
   customMeals?: string[];
+  sex?: 'M' | 'F';
+  age?: number;
+  frequency?: number;
+  autoCalculateWater?: boolean;
+  customCupSize?: number;
 }
 
 export interface DietTemplate {
@@ -65,6 +70,9 @@ export interface TaskItem {
   category: 'fitness' | 'work' | 'personal';
   timestamp: number;
   dateStr: string;
+  order?: number;
+  recurrence?: 'none' | 'daily' | 'custom';
+  completedDates?: string[];
 }
 
 export interface FocusSession {
