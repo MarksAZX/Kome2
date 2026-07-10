@@ -71,7 +71,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
       {/* Progress Card */}
       <div className="grid grid-cols-2 gap-3">
         {/* Calorias */}
-        <div className="bg-m3-surface-container rounded-2xl p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32">
+        <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32">
           <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase">Calorias</h2>
           <div className="mt-auto mb-2">
             <div className="flex items-baseline gap-1">
@@ -90,7 +90,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
         </div>
 
         {/* Tarefas */}
-        <div className="bg-m3-surface-container rounded-2xl p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32">
+        <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32">
           <div className="absolute top-0 right-0 p-3 opacity-5 pointer-events-none">
             <ListChecks size={60} />
           </div>
@@ -115,14 +115,14 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
       
       {/* Mini Widgets */}
       <div className="grid grid-cols-2 gap-3">
-        <div className="bg-m3-surface-container-low rounded-2xl p-4 flex flex-col justify-between h-28 border border-m3-outline/10 shadow-sm">
+        <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 flex flex-col justify-between h-28 border border-m3-outline/10 shadow-sm">
           <span className="text-[13px] font-medium text-m3-on-surface-variant mb-1">IMC Atual</span>
           <div>
             <span className="text-2xl font-bold text-m3-on-background block">{bmiData.bmi}</span>
             <span className={`text-[11px] font-bold ${bmiData.color}`}>{bmiData.label}</span>
           </div>
         </div>
-        <div className="bg-m3-surface-container-low rounded-2xl p-4 flex flex-col justify-between h-28 border border-m3-outline/10 shadow-sm">
+        <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 flex flex-col justify-between h-28 border border-m3-outline/10 shadow-sm">
           <span className="text-[13px] font-medium text-m3-on-surface-variant mb-1">Peso</span>
           <div>
             <span className="text-2xl font-bold text-m3-on-background block">{profile.weight}<span className="text-sm text-m3-on-surface-variant ml-1">{profile.unitWeight || 'kg'}</span></span>
@@ -140,7 +140,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
       {/* Add Modal */}
       <AnimatePresence>
         {isAddOpen && (
-          <div className="fixed inset-0 z-50 flex items-end">
+          <div className="fixed inset-0 z-[100] flex items-end">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsAddOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <motion.div
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}

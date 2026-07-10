@@ -83,7 +83,18 @@ export interface FocusSession {
   dateStr: string;
 }
 
+export interface FoodCache {
+  fdcId: number | string;
+  description: string;
+  foodNutrients: any[];
+  searchTerms: string;
+  lastUsed: number;
+  isFavorite?: number;
+}
+
 export class KomeDatabase extends Dexie {
+  foodCache!: Table<FoodCache>;
+
   profiles!: Table<UserProfile>;
   foods!: Table<FoodLog>;
   waterLogs!: Table<WaterLog>;
@@ -105,6 +116,8 @@ export class KomeDatabase extends Dexie {
     this.version(3).stores({
       waterLogs: '++id, profileId, dateStr, timestamp'
     });
+    this.version(5).stores({ foodCache: 'fdcId, searchTerms, lastUsed' });
+    this.version(6).stores({ foodCache: 'fdcId, searchTerms, lastUsed, isFavorite' });
     this.version(4).stores({
       templates: '++id, profileId'
     });

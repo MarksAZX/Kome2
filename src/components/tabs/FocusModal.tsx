@@ -49,7 +49,7 @@ export function FocusModal({ profile, onClose }: { profile: UserProfile, onClose
   return (
     <motion.div 
       initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25 }}
-      className="absolute inset-0 bg-m3-background z-50 flex flex-col"
+      className="absolute inset-0 bg-m3-background z-[100] flex flex-col"
     >
       <header className="flex justify-between items-center p-4 pt-6">
         <h1 className="text-xl font-bold text-m3-on-background tracking-tight">Modo Foco</h1>

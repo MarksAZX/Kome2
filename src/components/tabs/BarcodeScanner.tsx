@@ -35,7 +35,7 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
   }, [onScan]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/90 p-4">
+    <div className="fixed inset-0 z-[100] flex flex-col bg-black/90 p-4">
       <div className="flex justify-end p-4">
         <button onClick={onClose} className="p-2 bg-m3-surface-container rounded-full text-m3-on-surface">
           <X size={24} />

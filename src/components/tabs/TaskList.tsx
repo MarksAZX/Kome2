@@ -20,7 +20,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-function SortableTaskItem({ task, today, onToggle, onEdit, onDelete }: { task: TaskItem, today: string, onToggle: () => void, onEdit: () => void, onDelete: () => void }) {
+function SortableTaskItem({ task, today, onToggle, onEdit, onDelete }: { task: TaskItem, today: string, onToggle: () => void, onEdit: () => void, onDelete: () => void, key?: any }) {
   const {
     attributes,
     listeners,
@@ -193,7 +193,7 @@ export function TaskList({ tasks, profileId, today }: { tasks: TaskItem[], profi
       {/* Edit Modal */}
       <AnimatePresence>
         {editingTask && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEditingTask(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <motion.div
               initial={{ scale: 0.95, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 20 }}
@@ -254,7 +254,7 @@ export function TaskList({ tasks, profileId, today }: { tasks: TaskItem[], profi
       {/* Delete Confirmation Modal */}
       <AnimatePresence>
         {deletingId && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDeletingId(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}

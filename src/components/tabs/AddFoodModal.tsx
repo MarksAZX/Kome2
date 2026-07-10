@@ -1,6 +1,8 @@
+import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner } from "@phosphor-icons/react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, MagnifyingGlass, Spinner, Lightning, Plus, Barcode } from '@phosphor-icons/react';
+
 import { db } from '../../db';
 import { BarcodeScanner } from './BarcodeScanner';
 
@@ -164,6 +166,9 @@ export function AddFoodModal({
   
   const [amount, setAmount] = useState('100'); // Default 100g
 
+    const recentFoods = useLiveQuery(() => db.foodCache.orderBy('lastUsed').reverse().limit(10).toArray()) || [];
+  const favFoods = useLiveQuery(() => db.foodCache.where('isFavorite').equals(1).toArray()) || [];
+
   const handleScan = async (barcode: string) => {
     setShowScanner(false);
     setLoading(true);
@@ -210,17 +215,69 @@ export function AddFoodModal({
     const timeoutId = setTimeout(async () => {
       setLoading(true);
       try {
-        const apiKey = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
-        const res = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=10&api_key=${apiKey}`);
+        let combinedResults: USDAFood[] = [];
         
-        let apiFoods: USDAFood[] = [];
-        if (res.ok) {
-          const data = await res.json();
-          apiFoods = data.foods || [];
+        // 1. Local Cache
+        const localCache = await db.foodCache.where('searchTerms').startsWithIgnoreCase(query).limit(5).toArray();
+        const mappedCache = localCache.map(c => ({
+          fdcId: Number(c.fdcId) || Date.now(),
+          description: c.description,
+          foodNutrients: c.foodNutrients
+        }));
+        
+        combinedResults = [...mappedCache];
+
+                // 2. Open Food Facts
+        try {
+          const offRes = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&cc=br&page_size=10`);
+          if (offRes.ok) {
+            const offData = await offRes.json();
+            if (offData.products) {
+              const offFoods = offData.products.filter((p: any) => p.nutriments && p.product_name).map((p: any) => ({
+                fdcId: parseInt(p.code) || Date.now() + Math.random(),
+                description: p.product_name_pt || p.product_name,
+                foodNutrients: [
+                  { nutrientId: 1008, nutrientName: 'Energy', value: p.nutriments['energy-kcal_100g'] || 0 },
+                  { nutrientId: 1003, nutrientName: 'Protein', value: p.nutriments['proteins_100g'] || 0 },
+                  { nutrientId: 1005, nutrientName: 'Carbohydrate', value: p.nutriments['carbohydrates_100g'] || 0 },
+                  { nutrientId: 1004, nutrientName: 'Total lipid (fat)', value: p.nutriments['fat_100g'] || 0 }
+                ]
+              }));
+              for (const f of offFoods) {
+                if (!combinedResults.find(r => r.description.toLowerCase() === f.description.toLowerCase())) {
+                   combinedResults.push(f);
+                }
+              }
+            }
+          }
+        } catch(e) { /* ignore */ }
+
+        // 3. USDA (Fallback)
+        if (combinedResults.length < 5) {
+           try {
+              const apiKey = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
+              const res = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=5&api_key=${apiKey}`);
+              if (res.ok) {
+                const data = await res.json();
+                const apiFoods = data.foods || [];
+                for (const f of apiFoods) {
+                  if (!combinedResults.find(r => r.description.toLowerCase() === f.description.toLowerCase())) {
+                    combinedResults.push(f);
+                  }
+                }
+              }
+           } catch(e) { console.error("USDA failed", e); }
         }
         
+        // 4. Common Foods (Offline baseline)
         const localFoods = COMMON_FOODS.filter(f => f.description.toLowerCase().includes(query.toLowerCase()));
-        setResults([...localFoods, ...apiFoods]);
+        for (const f of localFoods) {
+          if (!combinedResults.find(r => r.description.toLowerCase() === f.description.toLowerCase())) {
+            combinedResults.push(f);
+          }
+        }
+
+        setResults(combinedResults);
       } catch (err) {
         console.error("Error fetching USDA foods", err);
       } finally {
@@ -255,12 +312,22 @@ export function AddFoodModal({
       dateStr: new Date().toISOString().split('T')[0]
     });
 
+    try {
+      await db.foodCache.put({
+        fdcId: selectedFood.fdcId,
+        description: selectedFood.description,
+        foodNutrients: selectedFood.foodNutrients,
+        searchTerms: selectedFood.description.toLowerCase(),
+        lastUsed: Date.now()
+      });
+    } catch(e) { console.error(e) }
+
     onAdded();
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center sm:justify-center">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
@@ -297,29 +364,7 @@ export function AddFoodModal({
             </div>
             
             <div className="flex-1 overflow-y-auto min-h-[300px] space-y-2 no-scrollbar">
-              {!query && !loading && (
-                <div className="mb-4">
-                  <h4 className="text-sm font-bold text-m3-on-surface-variant flex items-center gap-2 mb-3 px-2 uppercase tracking-wider">
-                    <Lightning size={16} weight="fill" className="text-m3-tertiary" /> 
-                    Comuns / Rápidos
-                  </h4>
-                  <div className="space-y-2">
-                    {COMMON_FOODS.map(food => (
-                      <button 
-                        key={food.fdcId}
-                        onClick={() => setSelectedFood(food)}
-                        className="w-full text-left p-4 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
-                      >
-                        <span className="font-bold text-m3-on-background truncate">{food.description}</span>
-                        <span className="text-xs font-medium text-m3-on-surface-variant">
-                          {getNutrientValue(food, 1008, 'energy')} kcal / 100g
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
+              
               {loading && (
                 <div className="flex justify-center p-8 text-m3-primary">
                   <Spinner size={32} className="animate-spin" />
@@ -327,70 +372,151 @@ export function AddFoodModal({
               )}
 
               {!loading && query && results.map(food => (
-                <button 
-                  key={food.fdcId}
-                  onClick={() => setSelectedFood(food)}
-                  className="w-full text-left p-4 rounded-2xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
-                >
-                  <span className="font-bold text-m3-on-background truncate">{food.description}</span>
-                  <span className="text-xs text-m3-on-surface-variant">
-                    {getNutrientValue(food, 1008, 'energy')} kcal / 100g
-                  </span>
-                </button>
+                <div key={food.fdcId} className="relative group">
+                  <button 
+                    onClick={() => setSelectedFood(food)}
+                    className="w-full text-left p-4 pr-12 rounded-2xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                  >
+                    <span className="font-bold text-m3-on-background truncate">{food.description}</span>
+                    <span className="text-xs font-medium text-m3-on-surface-variant">
+                      {getNutrientValue(food, 1008, 'energy')} kcal / 100g
+                    </span>
+                  </button>
+                  <button
+                    onClick={async (e) => { 
+                      e.stopPropagation(); 
+                      const exists = await db.foodCache.get(food.fdcId);
+                      if (exists) {
+                        await db.foodCache.update(food.fdcId, { isFavorite: exists.isFavorite ? 0 : 1 });
+                      } else {
+                        await db.foodCache.put({
+                          fdcId: food.fdcId,
+                          description: food.description,
+                          foodNutrients: food.foodNutrients,
+                          searchTerms: food.description.toLowerCase(),
+                          lastUsed: Date.now(),
+                          isFavorite: 1
+                        });
+                      }
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-m3-on-surface-variant hover:text-m3-error transition-colors"
+                  >
+                    <Heart size={20} />
+                  </button>
+                </div>
               ))}
-              {!loading && query && results.length === 0 && (
-                <div className="text-center p-8 text-m3-on-surface-variant">Nenhum resultado encontrado.</div>
+
+              {!query && !loading && (
+                <div className="mb-4">
+                  {favFoods.length > 0 && (
+                    <div className="mb-6">
+                      <h4 className="text-sm font-bold text-m3-on-surface-variant flex items-center gap-2 mb-3 px-2 uppercase tracking-wider">
+                        <Heart size={16} weight="fill" className="text-m3-error" /> 
+                        Favoritos
+                      </h4>
+                      <div className="space-y-2">
+                        {favFoods.map((food: any) => (
+                          <div key={food.fdcId} className="relative group">
+                            <button 
+                              onClick={() => setSelectedFood(food)}
+                              className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                            >
+                              <span className="font-bold text-m3-on-background truncate">{food.description}</span>
+                              <span className="text-xs font-medium text-m3-on-surface-variant">
+                                {getNutrientValue(food, 1008, 'energy')} kcal / 100g
+                              </span>
+                            </button>
+                            <button
+                              onClick={async (e) => { e.stopPropagation(); await db.foodCache.update(food.fdcId, { isFavorite: 0 }); }}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-m3-error opacity-100 transition-opacity"
+                            >
+                              <Heart size={20} weight="fill" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <h4 className="text-sm font-bold text-m3-on-surface-variant flex items-center gap-2 mb-3 px-2 uppercase tracking-wider">
+                    <Lightning size={16} weight="fill" className="text-m3-tertiary" /> 
+                    {recentFoods.length > 0 ? "Recentes" : "Comuns / Rápidos"}
+                  </h4>
+                  <div className="space-y-2">
+                    {(recentFoods.length > 0 ? recentFoods : COMMON_FOODS).map((food: any) => (
+                      <div key={food.fdcId} className="relative group">
+                        <button 
+                          onClick={() => setSelectedFood(food)}
+                          className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                        >
+                          <span className="font-bold text-m3-on-background truncate">{food.description}</span>
+                          <span className="text-xs font-medium text-m3-on-surface-variant">
+                            {getNutrientValue(food, 1008, 'energy')} kcal / 100g
+                          </span>
+                        </button>
+                        <button
+                          onClick={async (e) => { 
+                            e.stopPropagation(); 
+                            // Add to cache as favorite
+                            const exists = await db.foodCache.get(food.fdcId);
+                            if (exists) {
+                              await db.foodCache.update(food.fdcId, { isFavorite: 1 });
+                            } else {
+                              await db.foodCache.put({
+                                fdcId: food.fdcId,
+                                description: food.description,
+                                foodNutrients: food.foodNutrients,
+                                searchTerms: food.description.toLowerCase(),
+                                lastUsed: Date.now(),
+                                isFavorite: 1
+                              });
+                            }
+                          }}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-m3-on-surface-variant hover:text-m3-error transition-colors"
+                        >
+                          <Heart size={20} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </>
         ) : (
-          <div className="flex flex-col flex-1 mt-4">
-            <button onClick={() => setSelectedFood(null)} className="self-start text-m3-primary text-sm font-bold mb-4 flex items-center gap-1 hover:underline">
-              Voltar à pesquisa
-            </button>
-            <h4 className="text-2xl font-bold text-m3-on-background mb-6">{selectedFood.description}</h4>
-            
-            <div className="space-y-6 flex-1">
+          <div className="flex-1 flex flex-col min-h-[300px]">
+            <div className="flex items-center gap-3 mb-6 shrink-0">
+              <button onClick={() => setSelectedFood(null)} className="p-2 -ml-2 rounded-full hover:bg-m3-surface-container text-m3-on-surface-variant">
+                <ArrowLeft size={20} weight="bold" />
+              </button>
               <div>
-                <label className="text-sm font-medium text-m3-on-surface-variant ml-1 mb-2 block">Quantidade (g ou ml)</label>
-                <div className="relative">
-                  <input 
-                    type="number" 
-                    value={amount}
-                    onChange={e => setAmount(e.target.value)}
-                    className="w-full bg-m3-surface-container-highest text-xl font-bold text-m3-on-background rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-center"
-                  />
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                    <button onClick={() => setAmount((Number(amount) + 50).toString())} className="p-1.5 bg-m3-surface-container rounded-full text-m3-on-surface-variant hover:text-m3-primary transition-colors"><Plus size={16} weight="bold" /></button>
+                <h4 className="font-bold text-m3-on-background text-lg leading-tight">{selectedFood.description}</h4>
+                <p className="text-sm text-m3-on-surface-variant">{getNutrientValue(selectedFood, 1008, 'energy')} kcal / 100g</p>
+              </div>
+            </div>
+
+            <div className="bg-m3-surface-container-low p-5 rounded-2xl mb-6 border border-m3-outline/10 shrink-0">
+              <div className="flex justify-between items-end">
+                <div>
+                  <label className="text-sm font-bold text-m3-on-surface-variant mb-2 block">Quantidade</label>
+                  <div className="flex items-baseline gap-2">
+                    <input 
+                      type="number"
+                      value={amount}
+                      onChange={e => setAmount(e.target.value)}
+                      className="w-24 bg-transparent text-4xl font-bold text-m3-on-background outline-none p-0 border-none focus:ring-0"
+                      autoFocus
+                    />
+                    <span className="text-xl font-bold text-m3-on-surface-variant">g</span>
                   </div>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
-                {[
-                  { id: 1008, name: 'energy', label: 'Kcal' },
-                  { id: 1003, name: 'protein', label: 'Prot (g)' },
-                  { id: 1005, name: 'carbohydrate', label: 'Carb (g)' },
-                  { id: 1004, name: 'lipid', label: 'Gord (g)' }
-                ].map(nutrient => {
-                  const val = getNutrientValue(selectedFood, nutrient.id, nutrient.name);
-                  const ratio = Number(amount) / 100;
-                  const total = Math.round(val * ratio);
-
-                  return (
-                    <div key={nutrient.label} className="bg-m3-surface-container rounded-2xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5 shadow-sm">
-                      <span className="text-lg font-black text-m3-on-background">{total}</span>
-                      <span className="text-[10px] uppercase tracking-wider font-bold text-m3-on-surface-variant">{nutrient.label}</span>
-                    </div>
-                  );
-                })}
               </div>
             </div>
 
             <button 
               onClick={handleAdd}
               disabled={!amount}
-              className="w-full py-3.5 bg-m3-primary text-m3-on-primary rounded-full font-bold text-base mt-4 disabled:opacity-50 active:scale-[0.98] transition-transform shadow-md"
+              className="w-full py-3.5 bg-m3-primary text-m3-on-primary rounded-full font-bold text-base mt-auto disabled:opacity-50 active:scale-[0.98] transition-transform shadow-md"
             >
               Confirmar
             </button>

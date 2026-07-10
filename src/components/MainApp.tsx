@@ -28,14 +28,14 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
     <div className="flex flex-col h-full bg-m3-background overflow-hidden relative">
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto pb-[100px] safe-area-bottom no-scrollbar relative">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="popLayout">
           <motion.div
             key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="min-h-full"
+            initial={{ opacity: 0, scale: 0.98, y: 15 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 1.02, y: -15 }}
+            transition={{ type: "spring", stiffness: 300, damping: 30, mass: 1 }}
+            className="min-h-full origin-bottom"
           >
             {activeTab === 'home' && <HomeTab profile={profile} />}
             {activeTab === 'food' && <FoodTab profile={profile} />}
@@ -58,8 +58,10 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
 
 function NavItem({ icon, label, active, onClick }: { icon: ReactNode, label: string, active: boolean, onClick: () => void }) {
   return (
-    <button 
+        <motion.button 
       onClick={onClick}
+      whileHover={{ scale: 1.05 }}
+      whileTap={{ scale: 0.9 }}
       className={cn(
         "flex flex-col items-center justify-center gap-1 w-[64px] h-full transition-colors relative",
         active ? "text-m3-on-secondary-container" : "text-m3-on-surface-variant hover:text-m3-on-surface"
@@ -77,6 +79,6 @@ function NavItem({ icon, label, active, onClick }: { icon: ReactNode, label: str
       )}>
         {label}
       </span>
-    </button>
+    </motion.button>
   );
 }

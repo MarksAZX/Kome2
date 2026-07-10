@@ -643,7 +643,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
       {/* Layout Edit Modal */}
       <AnimatePresence>
         {isLayoutEditOpen && (
-          <div className="fixed inset-0 z-50 flex items-end">
+          <div className="fixed inset-0 z-[100] flex items-end">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
