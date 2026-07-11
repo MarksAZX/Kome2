@@ -84,18 +84,14 @@ export function ProfileSelector({ onSelect, onNew }: { onSelect: (id: number) =>
         animate={{ opacity: 1, y: 0 }}
         className="w-full flex flex-col items-center"
       >
-        <motion.img 
-          src="/logo.png" 
-          alt="Kome Logo" 
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9, y: -10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.5, ease: "easeOut" }}
-          className="h-20 w-auto mb-8 object-contain"
-          onError={(e) => {
-            // Fallback in case of asset loading issues
-            e.currentTarget.style.display = 'none';
-          }}
-        />
+          className="mb-8 select-none"
+        >
+          <span className="text-5xl font-black tracking-wide text-m3-primary">Kome</span>
+        </motion.div>
         <h1 className="text-2xl sm:text-3xl font-bold text-m3-on-background mb-2">Quem está usando?</h1>
         <p className="text-m3-on-surface-variant mb-10 text-sm sm:text-base text-center">Selecione seu perfil para acessar o Kome.</p>
         

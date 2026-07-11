@@ -9,6 +9,7 @@ import { HomeTab } from './tabs/HomeTab';
 import { FoodTab } from './tabs/FoodTab';
 import { StatsTab } from './tabs/StatsTab';
 import { SettingsTab } from './tabs/SettingsTab';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: () => void }) {
   const [activeTab, setActiveTab] = useState<'home' | 'food' | 'stats' | 'settings'>(() => {
@@ -57,9 +58,18 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
 }
 
 function NavItem({ icon, label, active, onClick }: { icon: ReactNode, label: string, active: boolean, onClick: () => void }) {
+  const handleClick = async () => {
+    try {
+      await Haptics.impact({ style: ImpactStyle.Light });
+    } catch (e) {
+      console.warn('Haptics not available:', e);
+    }
+    onClick();
+  };
+
   return (
         <motion.button 
-      onClick={onClick}
+      onClick={handleClick}
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.9 }}
       className={cn(

@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle, Circle, PencilSimple, Trash, DotsSixVertical, X, Calendar, Repeat } from '@phosphor-icons/react';
 import { db, TaskItem } from '../../db';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import {
   DndContext,
   closestCenter,
@@ -121,14 +122,28 @@ export function TaskList({ tasks, profileId, today }: { tasks: TaskItem[], profi
 
   const handleToggle = async (task: TaskItem) => {
     if (task.id) {
+      let nowCompleted = false;
       if (task.recurrence === 'daily') {
         const dates = task.completedDates || [];
         const isCompletedToday = dates.includes(today);
+        nowCompleted = !isCompletedToday;
         await db.tasks.update(task.id, {
           completedDates: isCompletedToday ? dates.filter(d => d !== today) : [...dates, today]
         });
       } else {
-        await db.tasks.update(task.id, { completed: !task.completed });
+        nowCompleted = !task.completed;
+        await db.tasks.update(task.id, { completed: nowCompleted });
+      }
+
+      // Trigger haptic feedback
+      try {
+        if (nowCompleted) {
+          await Haptics.notification({ type: NotificationType.Success });
+        } else {
+          await Haptics.impact({ style: ImpactStyle.Light });
+        }
+      } catch (e) {
+        console.warn('Haptics not available:', e);
       }
     }
   };
