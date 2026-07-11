@@ -105,7 +105,7 @@ export function Onboarding({
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="space-y-4 absolute inset-0 pt-8 px-5 overflow-y-auto pb-12 no-scrollbar"
+            className="space-y-4 absolute inset-0 pt-8 px-5 overflow-y-auto pb-24 no-scrollbar"
           >
             <HandWaving
               size={28}
@@ -137,7 +137,7 @@ export function Onboarding({
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="space-y-6 absolute inset-0 pt-8 px-5 overflow-y-auto pb-12 no-scrollbar"
+            className="space-y-6 absolute inset-0 pt-8 px-5 overflow-y-auto pb-24 no-scrollbar"
           >
             <UserList
               size={28}
@@ -206,7 +206,7 @@ export function Onboarding({
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="space-y-4 absolute inset-0 pt-8 px-5 overflow-y-auto pb-12 no-scrollbar"
+            className="space-y-4 absolute inset-0 pt-8 px-5 overflow-y-auto pb-24 no-scrollbar"
           >
             <Ruler
               size={28}

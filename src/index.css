@@ -49,7 +49,9 @@ body {
 
 html, body, #root {
   height: 100dvh;
+  height: var(--app-height, 100dvh);
   max-height: 100dvh;
+  max-height: var(--app-height, 100dvh);
   margin: 0;
   padding: 0;
   width: 100%;

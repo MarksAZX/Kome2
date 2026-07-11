@@ -18,6 +18,35 @@ export default function App() {
     }
   }, [activeProfileId]);
 
+  useEffect(() => {
+    const updateHeight = () => {
+      const height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--app-height', `${height}px`);
+    };
+
+    updateHeight();
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updateHeight);
+      window.visualViewport.addEventListener('scroll', updateHeight);
+    } else {
+      window.addEventListener('resize', updateHeight);
+    }
+
+    // Workaround for some mobile browsers to trigger update after load
+    const timeoutId = setTimeout(updateHeight, 300);
+
+    return () => {
+      clearTimeout(timeoutId);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', updateHeight);
+        window.visualViewport.removeEventListener('scroll', updateHeight);
+      } else {
+        window.removeEventListener('resize', updateHeight);
+      }
+    };
+  }, []);
+
   // If a profile is selected, show Main App
   // Rendering handled at bottom
 
