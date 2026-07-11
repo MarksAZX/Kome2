@@ -220,7 +220,7 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
               exit={{ opacity: 0, scale: 0.95 }}
               className="w-full max-w-sm flex flex-col items-center gap-6"
             >
-              {error ? (
+              {error && (
                 <div className="bg-m3-error/10 border border-m3-error/20 p-6 rounded-3xl text-center space-y-4 w-full">
                   <Warning size={40} className="text-m3-error mx-auto animate-bounce" weight="fill" />
                   <div className="space-y-1">
@@ -251,37 +251,37 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
                     </button>
                   </div>
                 </div>
-              ) : (
-                <>
-                  <div className="relative w-full aspect-square bg-black rounded-3xl overflow-hidden shadow-2xl border-2 border-m3-primary/30 flex items-center justify-center">
-                    <div id="reader" className="w-full h-full object-cover"></div>
-                    
-                    {/* Customized rectangular guide box overlay */}
-                    <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                      <div className="w-[300px] h-[140px] border-2 border-m3-primary rounded-2xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]">
-                        {/* Corner Accents */}
-                        <div className="absolute -top-1.5 -left-1.5 w-5 h-5 border-t-4 border-l-4 border-m3-primary rounded-tl-lg" />
-                        <div className="absolute -top-1.5 -right-1.5 w-5 h-5 border-t-4 border-r-4 border-m3-primary rounded-tr-lg" />
-                        <div className="absolute -bottom-1.5 -left-1.5 w-5 h-5 border-b-4 border-l-4 border-m3-primary rounded-bl-lg" />
-                        <div className="absolute -bottom-1.5 -right-1.5 w-5 h-5 border-b-4 border-r-4 border-m3-primary rounded-br-lg" />
-                        
-                        {/* Moving Red Laser Line */}
-                        <motion.div 
-                          animate={{ y: [0, 136, 0] }}
-                          transition={{ repeat: Infinity, duration: 2.2, ease: "easeInOut" }}
-                          className="absolute left-1 right-1 h-[2px] bg-red-500 shadow-[0_0_10px_#ef4444]"
-                        />
-                      </div>
-                    </div>
-                  </div>
+              )}
 
-                  <div className="text-center space-y-2">
-                    <p className="text-m3-on-background font-bold text-base">Posicione o código de barras</p>
-                    <p className="text-sm text-m3-on-surface-variant max-w-[280px]">
-                      Alinhe o código horizontalmente dentro da marcação central. Evite reflexos e sombras.
-                    </p>
+              <div className={`relative w-full aspect-square bg-black rounded-3xl overflow-hidden shadow-2xl border-2 border-m3-primary/30 flex items-center justify-center ${error ? 'hidden' : ''}`}>
+                <div id="reader" className="w-full h-full object-cover"></div>
+                
+                {/* Customized rectangular guide box overlay */}
+                <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                  <div className="w-[300px] h-[140px] border-2 border-m3-primary rounded-2xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]">
+                    {/* Corner Accents */}
+                    <div className="absolute -top-1.5 -left-1.5 w-5 h-5 border-t-4 border-l-4 border-m3-primary rounded-tl-lg" />
+                    <div className="absolute -top-1.5 -right-1.5 w-5 h-5 border-t-4 border-r-4 border-m3-primary rounded-tr-lg" />
+                    <div className="absolute -bottom-1.5 -left-1.5 w-5 h-5 border-b-4 border-l-4 border-m3-primary rounded-bl-lg" />
+                    <div className="absolute -bottom-1.5 -right-1.5 w-5 h-5 border-b-4 border-r-4 border-m3-primary rounded-br-lg" />
+                    
+                    {/* Moving Red Laser Line */}
+                    <motion.div 
+                      animate={{ y: [0, 136, 0] }}
+                      transition={{ repeat: Infinity, duration: 2.2, ease: "easeInOut" }}
+                      className="absolute left-1 right-1 h-[2px] bg-red-500 shadow-[0_0_10px_#ef4444]"
+                    />
                   </div>
-                </>
+                </div>
+              </div>
+
+              {!error && (
+                <div className="text-center space-y-2">
+                  <p className="text-m3-on-background font-bold text-base">Posicione o código de barras</p>
+                  <p className="text-sm text-m3-on-surface-variant max-w-[280px]">
+                    Alinhe o código horizontalmente dentro da marcação central. Evite reflexos e sombras.
+                  </p>
+                </div>
               )}
 
               {/* Torch Button if supported */}

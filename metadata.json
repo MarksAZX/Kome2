@@ -1,7 +1,9 @@
 {
   "name": "Kome",
   "description": "Aplicativo de gestão de tarefas, alimentação e foco. PWA com sincronização local.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": [
+    "camera"
+  ],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
