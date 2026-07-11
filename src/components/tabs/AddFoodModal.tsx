@@ -413,7 +413,7 @@ export function AddFoodModal({
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-2xl p-4 shadow-2xl space-y-4 max-h-[85vh] flex flex-col z-10"
+        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-2xl p-4 shadow-2xl space-y-4 max-h-[85dvh] flex flex-col z-10"
       >
         <div className="flex justify-between items-center shrink-0">
           <div>

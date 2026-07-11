@@ -48,11 +48,13 @@ body {
 }
 
 html, body, #root {
-  min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
   margin: 0;
   padding: 0;
   width: 100%;
   overflow: hidden;
+  position: relative;
 }
 
 /* Safe Area Utilities */
