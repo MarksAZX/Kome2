@@ -29,14 +29,14 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
     <div className="flex flex-col h-full bg-m3-background overflow-hidden relative">
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto pb-[100px] safe-area-bottom no-scrollbar relative">
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
             initial={{ opacity: 0, scale: 0.98, y: 15 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 1.02, y: -15 }}
             transition={{ type: "spring", stiffness: 300, damping: 30, mass: 1 }}
-            className="min-h-full origin-bottom"
+            className="w-full min-h-full origin-bottom"
           >
             {activeTab === 'home' && <HomeTab profile={profile} />}
             {activeTab === 'food' && <FoodTab profile={profile} />}
