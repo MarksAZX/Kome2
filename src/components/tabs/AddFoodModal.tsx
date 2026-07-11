@@ -8,7 +8,7 @@ import { db } from '../../db';
 import { BarcodeScanner } from './BarcodeScanner';
 
 interface USDAFood {
-  fdcId: number;
+  fdcId: number | string;
   description: string;
   foodNutrients: {
     nutrientId?: number;
@@ -167,6 +167,15 @@ export function AddFoodModal({
   const [loading, setLoading] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
 
+  // Custom food states
+  const [isCustomFoodFormOpen, setIsCustomFoodFormOpen] = useState(false);
+  const [customFoodName, setCustomFoodName] = useState('');
+  const [customFoodCalories, setCustomFoodCalories] = useState('');
+  const [customFoodProtein, setCustomFoodProtein] = useState('');
+  const [customFoodCarbs, setCustomFoodCarbs] = useState('');
+  const [customFoodFat, setCustomFoodFat] = useState('');
+  const [customFoodBarcode, setCustomFoodBarcode] = useState('');
+
   const [selectedFood, setSelectedFood] = useState<USDAFood | null>(editFood ? {
     fdcId: editFood.id,
     description: editFood.name,
@@ -248,6 +257,18 @@ export function AddFoodModal({
     setLoading(true);
     setQuery(barcode); // Set query for UI
     try {
+      // Check local cache first
+      const cached = await db.foodCache.get(barcode);
+      if (cached) {
+        setSelectedFood({
+          fdcId: cached.fdcId,
+          description: cached.description,
+          foodNutrients: cached.foodNutrients
+        });
+        setLoading(false);
+        return;
+      }
+
       // First try OpenFoodFacts for barcodes
       const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
       if (res.ok) {
@@ -256,14 +277,20 @@ export function AddFoodModal({
           const product = data.product;
           const nutriments = product.nutriments || {};
           
+          const kcal = parseFloat(nutriments['energy-kcal_100g'] || nutriments['energy-kcal'] || '') || 
+                       (nutriments['energy_100g'] ? Math.round(parseFloat(nutriments['energy_100g']) / 4.184) : 0);
+          const proteins = parseFloat(nutriments['proteins_100g'] || nutriments['proteins'] || '0') || 0;
+          const carbohydrates = parseFloat(nutriments['carbohydrates_100g'] || nutriments['carbohydrates'] || '0') || 0;
+          const fat = parseFloat(nutriments['fat_100g'] || nutriments['fat'] || '0') || 0;
+
           const mappedFood: USDAFood = {
-            fdcId: parseInt(barcode.slice(0, 8)) || Date.now(),
+            fdcId: barcode,
             description: product.product_name_pt || product.product_name || `Produto ${barcode}`,
             foodNutrients: [
-              { nutrientId: 1008, nutrientName: "Energy", value: nutriments['energy-kcal_100g'] || 0 },
-              { nutrientId: 1003, nutrientName: "Protein", value: nutriments['proteins_100g'] || 0 },
-              { nutrientId: 1005, nutrientName: "Carbohydrate", value: nutriments['carbohydrates_100g'] || 0 },
-              { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: nutriments['fat_100g'] || 0 }
+              { nutrientId: 1008, nutrientName: "Energy", value: kcal },
+              { nutrientId: 1003, nutrientName: "Protein", value: proteins },
+              { nutrientId: 1005, nutrientName: "Carbohydrate", value: carbohydrates },
+              { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: fat }
             ]
           };
           setSelectedFood(mappedFood);
@@ -275,8 +302,11 @@ export function AddFoodModal({
       console.error("OpenFoodFacts lookup failed", err);
     }
     
-    // If OFF fails, USDA fallback will happen via the query effect if needed, but since we set query, the effect will run!
+    // If OFF fails to find the product, open the custom food form to let them register it manually!
     setLoading(false);
+    setCustomFoodBarcode(barcode);
+    setCustomFoodName('');
+    setIsCustomFoodFormOpen(true);
   };
 
   // Debounced search
@@ -290,65 +320,116 @@ export function AddFoodModal({
       setLoading(true);
       try {
         let combinedResults: USDAFood[] = [];
-        
-        // 1. Local Cache
-        const allCached = await db.foodCache.toArray();
-        const localCache = allCached.filter(c => normalizeStr(c.description).includes(normalizeStr(query))).slice(0, 5);
-        const mappedCache = localCache.map(c => ({
-          fdcId: Number(c.fdcId) || Date.now(),
-          description: c.description,
-          foodNutrients: c.foodNutrients
-        }));
-        
-        combinedResults = [...mappedCache];
+        const isBarcode = /^\d{8,14}$/.test(query.trim());
 
-                // 2. Open Food Facts
-        try {
-          const offRes = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&cc=br&page_size=10`);
-          if (offRes.ok) {
-            const offData = await offRes.json();
-            if (offData.products) {
-              const offFoods = offData.products.filter((p: any) => p.nutriments && p.product_name).map((p: any) => ({
-                fdcId: parseInt(p.code) || Date.now() + Math.random(),
-                description: p.product_name_pt || p.product_name,
-                foodNutrients: [
-                  { nutrientId: 1008, nutrientName: 'Energy', value: p.nutriments['energy-kcal_100g'] || 0 },
-                  { nutrientId: 1003, nutrientName: 'Protein', value: p.nutriments['proteins_100g'] || 0 },
-                  { nutrientId: 1005, nutrientName: 'Carbohydrate', value: p.nutriments['carbohydrates_100g'] || 0 },
-                  { nutrientId: 1004, nutrientName: 'Total lipid (fat)', value: p.nutriments['fat_100g'] || 0 }
-                ]
-              }));
-              for (const f of offFoods) {
-                if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
-                   combinedResults.push(f);
+        if (isBarcode) {
+          // Check local cache for this barcode first
+          const cachedByBarcode = await db.foodCache.get(query.trim());
+          if (cachedByBarcode) {
+            combinedResults.push({
+              fdcId: cachedByBarcode.fdcId,
+              description: cachedByBarcode.description,
+              foodNutrients: cachedByBarcode.foodNutrients
+            });
+          } else {
+            // Fetch from Open Food Facts
+            try {
+              const offRes = await fetch(`https://world.openfoodfacts.org/api/v0/product/${query.trim()}.json`);
+              if (offRes.ok) {
+                const offData = await offRes.json();
+                if (offData && offData.status === 1 && offData.product) {
+                  const product = offData.product;
+                  const nutriments = product.nutriments || {};
+                  const kcal = parseFloat(nutriments['energy-kcal_100g'] || nutriments['energy-kcal'] || '') || 
+                               (nutriments['energy_100g'] ? Math.round(parseFloat(nutriments['energy_100g']) / 4.184) : 0);
+                  const proteins = parseFloat(nutriments['proteins_100g'] || nutriments['proteins'] || '0') || 0;
+                  const carbohydrates = parseFloat(nutriments['carbohydrates_100g'] || nutriments['carbohydrates'] || '0') || 0;
+                  const fat = parseFloat(nutriments['fat_100g'] || nutriments['fat'] || '0') || 0;
+
+                  const barcodeFood: USDAFood = {
+                    fdcId: query.trim(),
+                    description: product.product_name_pt || product.product_name || `Produto ${query.trim()}`,
+                    foodNutrients: [
+                      { nutrientId: 1008, nutrientName: 'Energy', value: kcal },
+                      { nutrientId: 1003, nutrientName: 'Protein', value: proteins },
+                      { nutrientId: 1005, nutrientName: 'Carbohydrate', value: carbohydrates },
+                      { nutrientId: 1004, nutrientName: 'Total lipid (fat)', value: fat }
+                    ]
+                  };
+                  combinedResults.push(barcodeFood);
                 }
               }
-            }
+            } catch (e) { /* ignore */ }
           }
-        } catch(e) { /* ignore */ }
+        } else {
+          // 1. Local Cache
+          const allCached = await db.foodCache.toArray();
+          const localCache = allCached.filter(c => normalizeStr(c.description).includes(normalizeStr(query))).slice(0, 5);
+          const mappedCache = localCache.map(c => ({
+            fdcId: c.fdcId,
+            description: c.description,
+            foodNutrients: c.foodNutrients
+          }));
+          
+          combinedResults = [...mappedCache];
 
-        // 3. USDA (Fallback)
-        if (combinedResults.length < 5) {
-           try {
-              const apiKey = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
-              const res = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=5&api_key=${apiKey}`);
-              if (res.ok) {
-                const data = await res.json();
-                const apiFoods = data.foods || [];
-                for (const f of apiFoods) {
+          // 2. Open Food Facts Text Search
+          try {
+            const offRes = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&cc=br&page_size=10`);
+            if (offRes.ok) {
+              const offData = await offRes.json();
+              if (offData.products) {
+                const offFoods = offData.products.filter((p: any) => p.nutriments && p.product_name).map((p: any) => {
+                  const nutriments = p.nutriments || {};
+                  const kcal = parseFloat(nutriments['energy-kcal_100g'] || nutriments['energy-kcal'] || '') || 
+                               (nutriments['energy_100g'] ? Math.round(parseFloat(nutriments['energy_100g']) / 4.184) : 0);
+                  const proteins = parseFloat(nutriments['proteins_100g'] || nutriments['proteins'] || '0') || 0;
+                  const carbohydrates = parseFloat(nutriments['carbohydrates_100g'] || nutriments['carbohydrates'] || '0') || 0;
+                  const fat = parseFloat(nutriments['fat_100g'] || nutriments['fat'] || '0') || 0;
+
+                  return {
+                    fdcId: p.code || Date.now() + Math.random(),
+                    description: p.product_name_pt || p.product_name,
+                    foodNutrients: [
+                      { nutrientId: 1008, nutrientName: 'Energy', value: kcal },
+                      { nutrientId: 1003, nutrientName: 'Protein', value: proteins },
+                      { nutrientId: 1005, nutrientName: 'Carbohydrate', value: carbohydrates },
+                      { nutrientId: 1004, nutrientName: 'Total lipid (fat)', value: fat }
+                    ]
+                  };
+                });
+                for (const f of offFoods) {
                   if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
-                    combinedResults.push(f);
+                     combinedResults.push(f);
                   }
                 }
               }
-           } catch(e) { console.error("USDA failed", e); }
-        }
-        
-        // 4. Common Foods (Offline baseline)
-        const localFoods = COMMON_FOODS.filter(f => normalizeStr(f.description).includes(normalizeStr(query)));
-        for (const f of localFoods) {
-          if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
-            combinedResults.push(f);
+            }
+          } catch(e) { /* ignore */ }
+
+          // 3. USDA (Fallback)
+          if (combinedResults.length < 5) {
+             try {
+                const apiKey = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
+                const res = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=5&api_key=${apiKey}`);
+                if (res.ok) {
+                  const data = await res.json();
+                  const apiFoods = data.foods || [];
+                  for (const f of apiFoods) {
+                    if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
+                      combinedResults.push(f);
+                    }
+                  }
+                }
+             } catch(e) { console.error("USDA failed", e); }
+          }
+          
+          // 4. Common Foods (Offline baseline)
+          const localFoods = COMMON_FOODS.filter(f => normalizeStr(f.description).includes(normalizeStr(query)));
+          for (const f of localFoods) {
+            if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
+              combinedResults.push(f);
+            }
           }
         }
 
@@ -424,7 +505,137 @@ export function AddFoodModal({
           </button>
         </div>
 
-        {!selectedFood ? (
+        {isCustomFoodFormOpen ? (
+          <div className="flex-1 flex flex-col min-h-[300px] overflow-y-auto no-scrollbar space-y-4">
+            <div className="flex items-center gap-3 mb-2 shrink-0">
+              <button 
+                onClick={() => setIsCustomFoodFormOpen(false)} 
+                className="p-2 -ml-2 rounded-full hover:bg-m3-surface-container text-m3-on-surface-variant"
+              >
+                <ArrowLeft size={20} weight="bold" />
+              </button>
+              <div>
+                <h4 className="font-bold text-m3-on-background text-lg leading-tight">Novo Alimento</h4>
+                <p className="text-sm text-m3-on-surface-variant">Cadastre os valores nutricionais por 100g/ml</p>
+              </div>
+            </div>
+
+            <div className="space-y-4 flex-1">
+              <div>
+                <label className="text-xs font-bold text-m3-on-surface-variant block mb-1">Nome do Alimento *</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Iogurte Grego Frutas"
+                  value={customFoodName}
+                  onChange={e => setCustomFoodName(e.target.value)}
+                  className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-m3-on-surface-variant block mb-1">Calorias (kcal)</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    value={customFoodCalories}
+                    onChange={e => setCustomFoodCalories(e.target.value)}
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-m3-on-surface-variant block mb-1">Proteínas (g)</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    step="0.1"
+                    value={customFoodProtein}
+                    onChange={e => setCustomFoodProtein(e.target.value)}
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-m3-on-surface-variant block mb-1">Carboidratos (g)</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    step="0.1"
+                    value={customFoodCarbs}
+                    onChange={e => setCustomFoodCarbs(e.target.value)}
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-m3-on-surface-variant block mb-1">Gorduras (g)</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    step="0.1"
+                    value={customFoodFat}
+                    onChange={e => setCustomFoodFat(e.target.value)}
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-m3-on-surface-variant block mb-1">Código de Barras (Opcional)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: 7891234567890"
+                  value={customFoodBarcode}
+                  onChange={e => setCustomFoodBarcode(e.target.value)}
+                  className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                />
+              </div>
+            </div>
+
+            <button
+              onClick={async () => {
+                if (!customFoodName.trim()) return;
+                const newFdcId = customFoodBarcode.trim() || `custom-${Date.now()}`;
+                const kcalVal = parseFloat(customFoodCalories) || 0;
+                const proteinVal = parseFloat(customFoodProtein) || 0;
+                const carbsVal = parseFloat(customFoodCarbs) || 0;
+                const fatVal = parseFloat(customFoodFat) || 0;
+
+                const nutrients = [
+                  { nutrientId: 1008, nutrientName: "Energy", value: kcalVal },
+                  { nutrientId: 1003, nutrientName: "Protein", value: proteinVal },
+                  { nutrientId: 1005, nutrientName: "Carbohydrate", value: carbsVal },
+                  { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: fatVal }
+                ];
+
+                const newFood: USDAFood = {
+                  fdcId: newFdcId,
+                  description: customFoodName.trim(),
+                  foodNutrients: nutrients
+                };
+
+                // Store in Dexie
+                await db.foodCache.put({
+                  fdcId: newFdcId,
+                  description: customFoodName.trim(),
+                  foodNutrients: nutrients,
+                  searchTerms: `${customFoodName.trim().toLowerCase()} ${customFoodBarcode.trim()}`,
+                  lastUsed: Date.now()
+                });
+
+                // Auto select this food so they can choose the quantity!
+                setSelectedFood(newFood);
+                setIsCustomFoodFormOpen(false);
+              }}
+              disabled={!customFoodName.trim()}
+              className="w-full py-4 rounded-xl bg-m3-primary text-m3-on-primary font-bold text-sm shadow-lg disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.98] transition-all"
+            >
+              Salvar e Continuar
+            </button>
+          </div>
+        ) : !selectedFood ? (
           <>
             <div className="relative shrink-0 mt-2">
               <MagnifyingGlass size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant" />
@@ -432,17 +643,30 @@ export function AddFoodModal({
                 type="text" 
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Pesquisar alimento ou código de barras..."
-                className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl pl-12 pr-12 py-4 outline-none focus:ring-2 focus:ring-m3-primary transition-all"
+                placeholder="Alimento ou código de barras..."
+                className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl pl-12 pr-24 py-4 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium"
                 autoFocus
               />
-              <button 
-                onClick={() => setShowScanner(true)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-m3-on-surface-variant hover:text-m3-primary transition-colors"
-                title="Escanear Código de Barras"
-              >
-                <Barcode size={24} weight="bold" />
-              </button>
+              <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <button 
+                  onClick={() => {
+                    setCustomFoodBarcode(/^\d+$/.test(query.trim()) ? query.trim() : '');
+                    setCustomFoodName(/^\d+$/.test(query.trim()) ? '' : query.trim());
+                    setIsCustomFoodFormOpen(true);
+                  }}
+                  className="p-1.5 text-m3-on-surface-variant hover:text-m3-primary transition-colors"
+                  title="Criar Alimento Personalizado"
+                >
+                  <Plus size={20} weight="bold" />
+                </button>
+                <button 
+                  onClick={() => setShowScanner(true)}
+                  className="p-1.5 text-m3-on-surface-variant hover:text-m3-primary transition-colors"
+                  title="Escanear Código de Barras"
+                >
+                  <Barcode size={20} weight="bold" />
+                </button>
+              </div>
             </div>
             
             <div className="flex-1 overflow-y-auto min-h-[300px] space-y-2 no-scrollbar">
@@ -495,6 +719,31 @@ export function AddFoodModal({
                   </button>
                 </motion.div>
               ))}
+
+              {!loading && query && results.length === 0 && (
+                <div className="p-6 rounded-2xl bg-m3-surface-container-low border border-m3-outline/10 text-center space-y-4 my-4">
+                  <div className="w-12 h-12 rounded-full bg-m3-primary/10 text-m3-primary flex items-center justify-center mx-auto">
+                    <Plus size={24} weight="bold" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="font-bold text-m3-on-background text-base">Alimento não encontrado</h4>
+                    <p className="text-xs text-m3-on-surface-variant max-w-[260px] mx-auto leading-relaxed">
+                      Não encontramos o item "{query}". Deseja cadastrá-lo como um alimento personalizado?
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setCustomFoodBarcode(/^\d+$/.test(query.trim()) ? query.trim() : '');
+                      setCustomFoodName(/^\d+$/.test(query.trim()) ? '' : query.trim());
+                      setIsCustomFoodFormOpen(true);
+                    }}
+                    className="px-5 py-2.5 bg-m3-primary text-m3-on-primary font-bold rounded-full text-xs inline-flex items-center gap-1.5 hover:opacity-90 active:scale-[0.98] transition-all shadow-md"
+                  >
+                    <Plus size={14} weight="bold" />
+                    Criar Alimento Personalizado
+                  </button>
+                </div>
+              )}
 
               {!query && !loading && (
                 <div className="mb-4">
