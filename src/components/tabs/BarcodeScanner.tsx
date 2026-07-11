@@ -10,6 +10,7 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
   const [manualCode, setManualCode] = useState('');
   const [isFlashOn, setIsFlashOn] = useState(false);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scanTransitionPromiseRef = useRef<Promise<any>>(Promise.resolve());
 
   const playBeep = () => {
     try {
@@ -46,16 +47,24 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
 
   useEffect(() => {
     if (activeTab !== 'camera' || error) {
-      if (scannerRef.current && scannerRef.current.isScanning) {
-        scannerRef.current.stop().catch(console.error);
-      }
+      scanTransitionPromiseRef.current = scanTransitionPromiseRef.current.then(async () => {
+        if (scannerRef.current && scannerRef.current.isScanning) {
+          try {
+            await scannerRef.current.stop();
+          } catch (e) {
+            console.error("Error stopping scanner on tab change/error", e);
+          }
+        }
+      });
       return;
     }
 
     let isMounted = true;
     let html5QrCode: Html5Qrcode | null = null;
 
-    const startScanner = async () => {
+    scanTransitionPromiseRef.current = scanTransitionPromiseRef.current.then(async () => {
+      if (!isMounted) return;
+
       // Wait for DOM to ensure element with id "reader" is present
       let attempts = 0;
       while (isMounted && !document.getElementById("reader") && attempts < 15) {
@@ -111,11 +120,17 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
           (decodedText) => {
             playBeep();
             triggerHaptics();
-            if (html5QrCode) {
-              html5QrCode.stop().then(() => {
-                onScan(decodedText);
-              }).catch(err => console.error("Error stopping scanner", err));
-            }
+            
+            scanTransitionPromiseRef.current = scanTransitionPromiseRef.current.then(async () => {
+              if (html5QrCode && html5QrCode.isScanning) {
+                try {
+                  await html5QrCode.stop();
+                } catch (err) {
+                  console.error("Error stopping scanner on success", err);
+                }
+              }
+              onScan(decodedText);
+            });
           },
           () => {
             // Continuous decoding failures are expected and ignored
@@ -133,17 +148,19 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
           setError('Não foi possível acessar a câmera. Ela pode estar em uso por outro aplicativo.');
         }
       }
-    };
-
-    startScanner();
+    });
 
     return () => {
       isMounted = false;
-      if (html5QrCode) {
-        if (html5QrCode.isScanning) {
-          html5QrCode.stop().catch(console.error);
+      scanTransitionPromiseRef.current = scanTransitionPromiseRef.current.then(async () => {
+        if (html5QrCode && html5QrCode.isScanning) {
+          try {
+            await html5QrCode.stop();
+          } catch (e) {
+            console.error("Failed to stop scanner on cleanup", e);
+          }
         }
-      }
+      });
     };
   }, [onScan, activeTab, error]);
 
