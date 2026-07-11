@@ -1,0 +1,71 @@
+import { motion, AnimatePresence } from 'motion/react';
+import { X } from '@phosphor-icons/react';
+import { useState, useEffect } from 'react';
+
+export function ConfirmDialog({ isOpen, title, message, onConfirm, onCancel, confirmText = "Confirmar", cancelText = "Cancelar", isDestructive = false }: any) {
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onCancel} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <motion.div
+            initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+            className="relative w-full max-w-sm bg-m3-surface rounded-3xl p-6 shadow-2xl z-10"
+          >
+            <h3 className="text-xl font-bold text-m3-on-background mb-2">{title}</h3>
+            <p className="text-m3-on-surface-variant text-sm mb-6">{message}</p>
+            <div className="flex justify-end gap-2">
+              <button onClick={onCancel} className="px-5 py-2.5 rounded-full font-bold text-sm text-m3-on-surface-variant hover:bg-m3-surface-container-high transition-colors">
+                {cancelText}
+              </button>
+              <button onClick={onConfirm} className={`px-5 py-2.5 rounded-full font-bold text-sm transition-colors ${isDestructive ? 'bg-m3-error text-m3-on-error' : 'bg-m3-primary text-m3-on-primary'}`}>
+                {confirmText}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function PromptDialog({ isOpen, title, message, initialValue, onConfirm, onCancel, placeholder = "" }: any) {
+  const [value, setValue] = useState(initialValue || '');
+  
+  useEffect(() => {
+    if (isOpen) setValue(initialValue || '');
+  }, [isOpen, initialValue]);
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onCancel} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <motion.div
+            initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+            className="relative w-full max-w-sm bg-m3-surface rounded-3xl p-6 shadow-2xl z-10"
+          >
+            <h3 className="text-xl font-bold text-m3-on-background mb-2">{title}</h3>
+            {message && <p className="text-m3-on-surface-variant text-sm mb-4">{message}</p>}
+            <input 
+              type="text" 
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder={placeholder}
+              className="w-full bg-m3-surface-container-low text-m3-on-background rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary transition-all mb-6"
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={onCancel} className="px-5 py-2.5 rounded-full font-bold text-sm text-m3-on-surface-variant hover:bg-m3-surface-container-high transition-colors">
+                Cancelar
+              </button>
+              <button onClick={() => onConfirm(value)} disabled={!value.trim()} className="px-5 py-2.5 rounded-full font-bold text-sm bg-m3-primary text-m3-on-primary transition-colors disabled:opacity-50">
+                Confirmar
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}

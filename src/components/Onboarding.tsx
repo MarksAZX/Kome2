@@ -15,7 +15,7 @@ import {
   Minus,
   Scales,
 } from "@phosphor-icons/react";
-import { calculateBMI } from "../lib/utils";
+import { calculateBMI, calculateWater, calculateBMR, calculateTDEE } from "../lib/health";
 
 export function Onboarding({
   onBack,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, LayoutGroup } from "motion/react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, UserProfile } from "../../db";
 import {
@@ -18,6 +18,7 @@ import {
   CaretDown,
 } from "@phosphor-icons/react";
 import { AddFoodModal } from "./AddFoodModal";
+import { ConfirmDialog, PromptDialog } from "../ui/Dialogs";
 
 const DEFAULT_LAYOUT = ["calories", "water", "meals"];
 const DEFAULT_MEALS = ["Café da manhã", "Lanche da manhã", "Almoço", "Jantar"];
@@ -25,9 +26,14 @@ const DEFAULT_MEALS = ["Café da manhã", "Lanche da manhã", "Almoço", "Jantar
 export function FoodTab({ profile }: { profile: UserProfile }) {
   const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
   const [activeMeal, setActiveMeal] = useState<string | null>(null);
+  const [editingFood, setEditingFood] = useState<any>(null);
   const [isWaterExpanded, setIsWaterExpanded] = useState(false);
   const [customWater, setCustomWater] = useState("");
   const [isEditingMeals, setIsEditingMeals] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState({ isOpen: false, title: "", message: "", confirmText: "Confirmar", cancelText: "Cancelar", isDestructive: false, onConfirm: () => {} });
+  const [promptDialog, setPromptDialog] = useState({ isOpen: false, title: "", message: "", placeholder: "", initialValue: "", onConfirm: (val: string) => {} });
+  const closeConfirm = () => setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+  const closePrompt = () => setPromptDialog(prev => ({ ...prev, isOpen: false }));
 
   const activeMeals = profile.customMeals || DEFAULT_MEALS;
 
@@ -107,9 +113,9 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
   const [showRemainingMacros, setShowRemainingMacros] = useState(false);
 
   const WidgetCalories = () => {
-    const goalP = Math.round((profile.goalCalories * 0.3) / 4);
-    const goalC = Math.round((profile.goalCalories * 0.4) / 4);
-    const goalF = Math.round((profile.goalCalories * 0.3) / 9);
+    const goalP = profile.goalProtein || Math.round((profile.goalCalories * 0.3) / 4);
+    const goalC = profile.goalCarbs || Math.round((profile.goalCalories * 0.4) / 4);
+    const goalF = profile.goalFat || Math.round((profile.goalCalories * 0.3) / 9);
 
     return (
       <motion.div
@@ -219,7 +225,9 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
               Hidratação
             </span>
           </div>
-          <button
+          <motion.button
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
             onClick={() => setIsWaterExpanded(!isWaterExpanded)}
             className="w-8 h-8 flex items-center justify-center text-m3-on-surface-variant rounded-full hover:bg-m3-surface-container-highest transition-colors shadow-sm"
           >
@@ -228,7 +236,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
             ) : (
               <Plus size={18} weight="bold" />
             )}
-          </button>
+          </motion.button>
         </div>
 
         <AnimatePresence>
@@ -241,21 +249,25 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
             >
               <div className="flex flex-wrap gap-2 mb-2">
                 {[250, 300, 500, 600].map(size => (
-                  <button
+                  <motion.button
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.95 }}
                     key={size}
                     onClick={() => handleAddWater(size)}
                     className="flex-1 min-w-[30%] py-2 bg-m3-surface-container-high text-m3-on-surface rounded-xl text-sm font-medium hover:bg-m3-surface-container-highest transition-colors"
                   >
                     +{size}ml
-                  </button>
+                  </motion.button>
                 ))}
                 {profile.customCupSize ? (
-                  <button
+                  <motion.button
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.95 }}
                     onClick={() => handleAddWater(profile.customCupSize!)}
                     className="flex-1 min-w-[30%] py-2 bg-blue-500/10 text-blue-600 rounded-xl text-sm font-medium hover:bg-blue-500/20 transition-colors"
                   >
                     +{profile.customCupSize}ml
-                  </button>
+                  </motion.button>
                 ) : null}
               </div>
               <div className="flex gap-2">
@@ -266,13 +278,15 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                   onChange={(e) => setCustomWater(e.target.value)}
                   className="flex-1 bg-m3-surface-container-high text-m3-on-surface px-3 py-2 rounded-xl outline-none text-sm"
                 />
-                <button
+                <motion.button
+                  whileHover={{ scale: !customWater ? 1 : 1.05 }}
+                  whileTap={{ scale: !customWater ? 1 : 0.95 }}
                   onClick={() => handleAddWater(Number(customWater))}
                   disabled={!customWater}
                   className="px-4 bg-blue-500 text-white rounded-xl text-sm font-medium disabled:opacity-50 hover:bg-blue-600 transition-colors"
                 >
                   Add
-                </button>
+                </motion.button>
               </div>
             </motion.div>
           )}
@@ -312,9 +326,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
   const [showTemplates, setShowTemplates] = useState(false);
 
   const handleSaveTemplate = async () => {
-    const name = prompt("Nome do modelo (ex: Dia de Treino):");
-    if (!name || !profile.id) return;
-
+    if (!profile.id) return;
     const mealData = activeMeals
       .map((meal) => {
         const mealFoods = foods?.filter((f) => f.mealName === meal) || [];
@@ -338,68 +350,121 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
       return;
     }
 
-    await db.templates.add({
-      profileId: profile.id,
-      name,
-      meals: mealData,
+    setPromptDialog({
+      isOpen: true,
+      title: "Salvar Modelo",
+      message: "Nome do modelo (ex: Dia de Treino):",
+      initialValue: "",
+      placeholder: "Nome",
+      onConfirm: async (name) => {
+        closePrompt();
+        await db.templates.add({
+          profileId: profile.id!,
+          name,
+          meals: mealData,
+        });
+      }
     });
   };
 
   const handleApplyTemplate = async (template: any) => {
     if (!profile.id) return;
-    if (!confirm(`Deseja carregar o modelo "${template.name}"?`)) return;
-
-    for (const m of template.meals) {
-      for (const f of m.foods) {
-        await db.foods.add({
-          profileId: profile.id,
-          name: f.name,
-          calories: f.calories,
-          protein: f.protein,
-          carbs: f.carbs,
-          fat: f.fat,
-          amount: f.amount,
-          unit: f.unit,
-          mealName: m.mealName,
-          timestamp: Date.now(),
-          dateStr: today,
-        });
+    setConfirmDialog({
+      isOpen: true,
+      title: "Carregar Modelo",
+      message: `Deseja carregar o modelo "${template.name}"?`,
+      confirmText: "Carregar",
+      cancelText: "Cancelar",
+      isDestructive: false,
+      onConfirm: async () => {
+        closeConfirm();
+        for (const m of template.meals) {
+          for (const f of m.foods) {
+            await db.foods.add({
+              profileId: profile.id!,
+              name: f.name,
+              calories: f.calories,
+              protein: f.protein,
+              carbs: f.carbs,
+              fat: f.fat,
+              amount: f.amount,
+              unit: f.unit,
+              mealName: m.mealName,
+              timestamp: Date.now(),
+              dateStr: today,
+            });
+          }
+        }
+        setShowTemplates(false);
       }
-    }
-    setShowTemplates(false);
+    });
   };
 
   const addMeal = async () => {
     if (!profile.id) return;
-    const name = prompt("Nome da nova refeição:");
-    if (name) {
-      await db.profiles.update(profile.id, {
-        customMeals: [...activeMeals, name],
-      });
-    }
+    setPromptDialog({
+      isOpen: true,
+      title: "Nova Refeição",
+      message: "Nome da nova refeição:",
+      initialValue: "",
+      placeholder: "Lanche da tarde",
+      onConfirm: async (name) => {
+        closePrompt();
+        await db.profiles.update(profile.id!, {
+          customMeals: [...activeMeals, name],
+        });
+      }
+    });
   };
 
   const removeMeal = async (mealToRemove: string) => {
     if (!profile.id) return;
-    if (confirm(`Remover "${mealToRemove}" da dieta?`)) {
-      await db.profiles.update(profile.id, {
-        customMeals: activeMeals.filter((m) => m !== mealToRemove),
-      });
-    }
+    setConfirmDialog({
+      isOpen: true,
+      title: "Remover Refeição",
+      message: `Remover "${mealToRemove}" da dieta?`,
+      confirmText: "Remover",
+      cancelText: "Cancelar",
+      isDestructive: true,
+      onConfirm: async () => {
+        closeConfirm();
+        await db.profiles.update(profile.id!, {
+          customMeals: activeMeals.filter((m) => m !== mealToRemove),
+        });
+      }
+    });
+  };
+
+  const moveMeal = async (index: number, direction: -1 | 1) => {
+    if (!profile.id) return;
+    const newMeals = [...activeMeals];
+    if (index + direction < 0 || index + direction >= newMeals.length) return;
+    const temp = newMeals[index];
+    newMeals[index] = newMeals[index + direction];
+    newMeals[index + direction] = temp;
+    await db.profiles.update(profile.id, { customMeals: newMeals });
   };
 
   const renameMeal = async (oldName: string) => {
     if (!profile.id) return;
-    const newName = prompt(`Renomear "${oldName}" para:`, oldName);
-    if (newName && newName !== oldName) {
-      const newMeals = activeMeals.map((m) => (m === oldName ? newName : m));
-      await db.profiles.update(profile.id, { customMeals: newMeals });
-      // Update existing foods for today
-      const mealFoods = foods?.filter((f) => f.mealName === oldName) || [];
-      for (const food of mealFoods) {
-        if (food.id) await db.foods.update(food.id, { mealName: newName });
+    setPromptDialog({
+      isOpen: true,
+      title: "Renomear Refeição",
+      message: `Renomear "${oldName}" para:`,
+      initialValue: oldName,
+      placeholder: oldName,
+      onConfirm: async (newName) => {
+        closePrompt();
+        if (newName && newName !== oldName) {
+          const newMeals = activeMeals.map((m) => (m === oldName ? newName : m));
+          await db.profiles.update(profile.id!, { customMeals: newMeals });
+          const mealFoods = foods?.filter((f) => f.mealName === oldName) || [];
+          for (const food of mealFoods) {
+            if (food.id) await db.foods.update(food.id, { mealName: newName });
+          }
+        }
       }
-    }
+    });
   };
 
   const WidgetMeals = () => (
@@ -505,12 +570,30 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                     {meal}
                   </h4>
                   {isEditingMeals && (
-                    <button
-                      onClick={() => renameMeal(meal)}
-                      className="p-1 bg-m3-surface-container-high rounded-lg text-m3-on-surface-variant text-xs"
-                    >
-                      Renomear
-                    </button>
+                    <div className="flex items-center gap-1.5 ml-2">
+                      <button
+                        onClick={() => renameMeal(meal)}
+                        className="px-2.5 py-1 bg-m3-surface-container-high hover:bg-m3-surface-container-highest rounded-lg text-m3-on-surface-variant text-xs font-bold transition-all"
+                      >
+                        Renomear
+                      </button>
+                      <button
+                        disabled={activeMeals.indexOf(meal) === 0}
+                        onClick={() => moveMeal(activeMeals.indexOf(meal), -1)}
+                        className="p-1 bg-m3-surface-container-high hover:bg-m3-surface-container-highest disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-all"
+                        title="Subir refeição"
+                      >
+                        <CaretUp size={12} weight="bold" />
+                      </button>
+                      <button
+                        disabled={activeMeals.indexOf(meal) === activeMeals.length - 1}
+                        onClick={() => moveMeal(activeMeals.indexOf(meal), 1)}
+                        className="p-1 bg-m3-surface-container-high hover:bg-m3-surface-container-highest disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-all"
+                        title="Descer refeição"
+                      >
+                        <CaretDown size={12} weight="bold" />
+                      </button>
+                    </div>
                   )}
                   {mealFoods.length > 0 && !isEditingMeals && (
                     <span className="text-xs font-bold text-m3-on-surface-variant bg-m3-surface-container px-2 py-1 rounded-md">
@@ -519,54 +602,68 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                   )}
                 </div>
                 {isEditingMeals ? (
-                  <button
+                  <motion.button
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
                     onClick={() => removeMeal(meal)}
                     className="w-8 h-8 flex items-center justify-center bg-m3-error/10 text-m3-error rounded-full hover:bg-m3-error hover:text-m3-on-error transition-colors"
                   >
                     <X size={16} weight="bold" />
-                  </button>
+                  </motion.button>
                 ) : (
-                  <button
+                  <motion.button
+                    whileHover={{ scale: 1.1 }}
+                    whileTap={{ scale: 0.9 }}
                     onClick={() => setActiveMeal(meal)}
                     className="w-8 h-8 flex items-center justify-center bg-m3-primary/10 text-m3-primary rounded-full hover:bg-m3-primary hover:text-m3-on-primary transition-colors"
                   >
                     <Plus size={16} weight="bold" />
-                  </button>
+                  </motion.button>
                 )}
               </div>
 
               {!isEditingMeals &&
                 (mealFoods.length > 0 ? (
-                  <div className="space-y-2 mt-4 relative z-10">
-                    {mealFoods.map((food) => (
-                      <div
-                        key={food.id}
-                        className="flex justify-between items-center text-sm border-t border-m3-outline/5 pt-2 mt-2 first:border-0 first:pt-0 first:mt-0"
-                      >
-                        <div className="flex flex-col">
-                          <span className="font-medium text-m3-on-background truncate max-w-[200px]">
-                            {food.name}
-                          </span>
-                          <span className="text-xs text-m3-on-surface-variant">
-                            {food.amount}
-                            {food.unit} • C: {food.carbs || 0} P:{" "}
-                            {food.protein || 0} G: {food.fat || 0}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-m3-on-surface-variant shrink-0">
-                            {food.calories} kcal
-                          </span>
-                          <button
-                            onClick={() => db.foods.delete(food.id!)}
-                            className="text-m3-error/50 hover:text-m3-error"
+                  <LayoutGroup id={`meal-${meal}`}>
+                    <motion.div layout className="space-y-2 mt-4 relative z-10">
+                      <AnimatePresence initial={false}>
+                        {mealFoods.map((food) => (
+                          <motion.div 
+                            layout
+                            key={food.id}
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                            className="flex justify-between items-center text-sm border-t border-m3-outline/5 pt-2 mt-2 first:border-0 first:pt-0 first:mt-0 cursor-pointer hover:bg-m3-surface-container-high/50 p-1 rounded-lg transition-colors overflow-hidden" 
+                            onClick={() => setEditingFood(food)}
                           >
-                            <X size={14} weight="bold" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                            <div className="flex flex-col flex-1">
+                              <span className="font-medium text-m3-on-background truncate max-w-[200px]">
+                                {food.name}
+                              </span>
+                              <span className="text-xs text-m3-on-surface-variant">
+                                {food.amount}{food.unit} • C: {food.carbs || 0} P: {food.protein || 0} G: {food.fat || 0}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-m3-on-surface-variant shrink-0">
+                                {food.calories} kcal
+                              </span>
+                              <motion.button
+                                whileHover={{ scale: 1.15 }}
+                                whileTap={{ scale: 0.85 }}
+                                onClick={(e) => { e.stopPropagation(); db.foods.delete(food.id!); }}
+                                className="text-m3-error/50 hover:text-m3-error p-1"
+                              >
+                                <X size={14} weight="bold" />
+                              </motion.button>
+                            </div>
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
+                    </motion.div>
+                  </LayoutGroup>
                 ) : (
                   <p className="text-sm text-m3-on-surface-variant opacity-70 relative z-10">
                     Nenhum alimento registrado.
@@ -643,124 +740,140 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
       {/* Layout Edit Modal */}
       <AnimatePresence>
         {isLayoutEditOpen && (
-          <div className="fixed inset-0 z-[100] flex items-end">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsLayoutEditOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 25 }}
-              className="relative w-full max-w-lg mx-auto bg-m3-surface rounded-t-[28px] p-5 shadow-2xl h-[70vh] flex flex-col"
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl"
             >
-              <div className="flex justify-between items-center mb-4 shrink-0">
-                <div>
-                  <h3 className="text-xl font-bold text-m3-on-background">
-                    Layout
-                  </h3>
-                  <p className="text-[13px] text-m3-on-surface-variant">
-                    Configure os cards da página
-                  </p>
-                </div>
-                <button
-                  onClick={() => setIsLayoutEditOpen(false)}
-                  className="p-1.5 bg-m3-surface-container rounded-full text-m3-on-surface-variant"
-                >
-                  <X size={20} weight="bold" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto space-y-3 pb-6">
-                {DEFAULT_LAYOUT.map((widgetId) => {
+              <h3 className="text-xl font-bold mb-1 text-m3-on-surface">Organizar Painel</h3>
+              <p className="text-xs text-m3-on-surface-variant mb-4">Reordene, mude o tamanho ou oculte os cards do topo.</p>
+              
+              <div className="space-y-3 mb-6 max-h-[350px] overflow-y-auto pr-1 no-scrollbar">
+                {[
+                  ...activeLayout,
+                  ...["calories", "water", "meals"].filter(id => !activeLayout.includes(id))
+                ].map((widgetId, index, arr) => {
                   const isActive = activeLayout.includes(widgetId);
-                  const activeIndex = activeLayout.indexOf(widgetId);
-                  const isSmall = widgetSizes[widgetId] === "small";
+                  const activeWidgets = activeLayout;
+                  const activeIndex = activeWidgets.indexOf(widgetId);
+                  const isFirst = activeIndex === 0;
+                  const isLast = activeIndex === activeWidgets.length - 1;
+                  const size = widgetSizes[widgetId] || "large";
+
+                  const info = 
+                    widgetId === "calories" ? { label: "Consumo Diário", icon: Fire, color: "text-orange-400" } :
+                    widgetId === "water" ? { label: "Hidratação (Água)", icon: Drop, color: "text-blue-500" } :
+                    { label: "Refeições de Hoje", icon: ForkKnife, color: "text-m3-primary" };
+
+                  const Icon = info.icon;
 
                   return (
-                    <div
-                      key={widgetId}
-                      className="flex flex-col p-4 bg-m3-surface-container-low rounded-2xl border border-m3-outline/10 gap-3"
+                    <div 
+                      key={widgetId} 
+                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
+                        isActive 
+                          ? "bg-m3-surface-container-high border-m3-outline/20 shadow-sm" 
+                          : "bg-m3-surface-container-lowest border-dashed border-m3-outline/10 opacity-60"
+                      }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-m3-surface-container flex items-center justify-center text-m3-on-surface-variant">
-                            {widgetId === "calories" && <Fire size={20} />}
-                            {widgetId === "water" && <Drop size={20} />}
-                            {widgetId === "meals" && <ForkKnife size={20} />}
-                          </div>
-                          <span className="font-medium text-m3-on-background capitalize">
-                            {widgetId === "meals"
-                              ? "Refeições"
-                              : widgetId === "water"
-                                ? "Água"
-                                : "Calorias"}
-                          </span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`p-2 rounded-xl shrink-0 ${isActive ? 'bg-m3-surface-container-highest' : 'bg-m3-surface-container'}`}>
+                          <Icon size={18} className={info.color} weight="fill" />
                         </div>
-
-                        <div className="flex items-center gap-2">
-                          {isActive && (
-                            <div className="flex bg-m3-surface-container rounded-xl overflow-hidden mr-2 shadow-sm border border-m3-outline/5">
-                              <button
-                                disabled={activeIndex === 0}
-                                onClick={() => moveWidget(activeIndex, -1)}
-                                className="px-4 py-3 text-m3-on-surface-variant hover:bg-m3-surface-container-high disabled:opacity-30 transition-colors active:bg-m3-surface-container-highest"
-                              >
-                                <CaretUp size={24} weight="bold" />
-                              </button>
-                              <div className="w-px bg-m3-outline/10"></div>
-                              <button
-                                disabled={
-                                  activeIndex === activeLayout.length - 1
-                                }
-                                onClick={() => moveWidget(activeIndex, 1)}
-                                className="px-4 py-3 text-m3-on-surface-variant hover:bg-m3-surface-container-high disabled:opacity-30 transition-colors active:bg-m3-surface-container-highest"
-                              >
-                                <CaretDown size={24} weight="bold" />
-                              </button>
-                            </div>
-                          )}
-                          <button
-                            onClick={() => toggleWidget(widgetId)}
-                            className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${isActive ? "bg-m3-primary/20 text-m3-primary" : "bg-m3-surface-container-highest text-m3-on-surface-variant"}`}
-                          >
-                            {isActive ? (
-                              <Eye size={24} />
-                            ) : (
-                              <EyeSlash size={24} />
-                            )}
-                          </button>
+                        <div className="text-left min-w-0">
+                          <p className="text-sm font-bold text-m3-on-surface truncate leading-tight">{info.label}</p>
+                          <span className="text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-wider block mt-0.5">
+                            {isActive ? (size === "large" || widgetId === "meals" ? "Largura Total" : "Meia Largura") : "Oculto"}
+                          </span>
                         </div>
                       </div>
 
-                      {isActive && widgetId !== "meals" && (
-                        <div className="flex bg-m3-surface-container rounded-full p-1 w-full mt-2">
+                      <div className="flex items-center gap-0.5">
+                        {/* Toggle Size (only for calories and water, meals is always large) */}
+                        {isActive && widgetId !== "meals" && (
                           <button
                             onClick={() => toggleWidgetSize(widgetId)}
-                            className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-full text-xs font-bold transition-colors ${!isSmall ? "bg-m3-primary text-m3-on-primary" : "text-m3-on-surface-variant"}`}
+                            className="p-1.5 hover:bg-m3-surface-container-highest rounded-lg text-m3-on-surface-variant transition-colors"
+                            title={size === "large" ? "Tornar menor" : "Tornar maior"}
                           >
-                            <ArrowsOut size={16} /> Largo
+                            {size === "large" ? <ArrowsIn size={14} weight="bold" /> : <ArrowsOut size={14} weight="bold" />}
                           </button>
+                        )}
+
+                        {/* Reorder Up */}
+                        {isActive && (
                           <button
-                            onClick={() => toggleWidgetSize(widgetId)}
-                            className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-full text-xs font-bold transition-colors ${isSmall ? "bg-m3-primary text-m3-on-primary" : "text-m3-on-surface-variant"}`}
+                            disabled={isFirst}
+                            onClick={() => moveWidget(activeIndex, -1)}
+                            className="p-1.5 hover:bg-m3-surface-container-highest disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-all"
+                            title="Subir"
                           >
-                            <ArrowsIn size={16} /> Compacto
+                            <CaretUp size={14} weight="bold" />
                           </button>
-                        </div>
-                      )}
+                        )}
+
+                        {/* Reorder Down */}
+                        {isActive && (
+                          <button
+                            disabled={isLast || activeWidgets.length <= 1}
+                            onClick={() => moveWidget(activeIndex, 1)}
+                            className="p-1.5 hover:bg-m3-surface-container-highest disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-all"
+                            title="Descer"
+                          >
+                            <CaretDown size={14} weight="bold" />
+                          </button>
+                        )}
+
+                        {/* Visibility Toggle */}
+                        <button
+                          onClick={() => toggleWidget(widgetId)}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            isActive 
+                              ? "text-m3-primary hover:bg-m3-primary/10" 
+                              : "text-m3-on-surface-variant hover:bg-m3-surface-container-highest"
+                          }`}
+                          title={isActive ? "Ocultar card" : "Exibir card"}
+                        >
+                          {isActive ? <Eye size={16} weight="bold" /> : <EyeSlash size={16} weight="bold" />}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
               </div>
+
+              <button
+                onClick={() => setIsLayoutEditOpen(false)}
+                className="w-full py-3 bg-m3-primary hover:bg-m3-primary/90 text-m3-on-primary rounded-xl font-bold transition-all"
+              >
+                Concluir
+              </button>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
+
+      <ConfirmDialog 
+        isOpen={confirmDialog.isOpen} 
+        title={confirmDialog.title} 
+        message={confirmDialog.message} 
+        confirmText={confirmDialog.confirmText} 
+        cancelText={confirmDialog.cancelText} 
+        isDestructive={confirmDialog.isDestructive} 
+        onConfirm={confirmDialog.onConfirm} 
+        onCancel={closeConfirm} 
+      />
+      <PromptDialog 
+        isOpen={promptDialog.isOpen} 
+        title={promptDialog.title} 
+        message={promptDialog.message} 
+        initialValue={promptDialog.initialValue} 
+        placeholder={promptDialog.placeholder} 
+        onConfirm={promptDialog.onConfirm} 
+        onCancel={closePrompt} 
+      />
     </div>
   );
 }

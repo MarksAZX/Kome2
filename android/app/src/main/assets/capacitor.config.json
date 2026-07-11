@@ -1,0 +1,8 @@
+{
+	"appId": "com.kome.app",
+	"appName": "Kome",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	}
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kome</string>
+    <string name="title_activity_main">Kome</string>
+    <string name="package_name">com.kome.app</string>
+    <string name="custom_url_scheme">com.kome.app</string>
+</resources>

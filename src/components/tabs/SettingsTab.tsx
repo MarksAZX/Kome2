@@ -5,6 +5,7 @@ import type { ElementType } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, UserProfile } from '../../db';
+import { calculateBMR, calculateTDEE, calculateWater } from '../../lib/health';
 
 import { FocusModal } from './FocusModal';
 
@@ -31,6 +32,9 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [height, setHeight] = useState(profile.height?.toString() || '');
   const [goalCalories, setGoalCalories] = useState(profile.goalCalories?.toString() || '');
   const [goalWater, setGoalWater] = useState(profile.goalWater?.toString() || '');
+  const [sex, setSex] = useState(profile.sex || 'M');
+  const [age, setAge] = useState(profile.age?.toString() || '25');
+  const [frequency, setFrequency] = useState(profile.frequency?.toString() || '3');
   const [autoCalculateWater, setAutoCalculateWater] = useState(profile.autoCalculateWater ?? true);
   const [customCupSize, setCustomCupSize] = useState(profile.customCupSize?.toString() || '');
   
@@ -41,36 +45,28 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [unitHeight, setUnitHeight] = useState<'cm'|'in'>(profile.unitHeight || 'cm');
   const [isSaved, setIsSaved] = useState(false);
 
-  const handleSave = async () => {
-    if (profile.id) {
-      let finalWater = Number(goalWater);
-      let finalCalories = Number(goalCalories);
-      
-      if (autoCalculateWater) {
-        // Recalcular água e (opcionalmente) calorias se habilitado
-        const w = Number(weight) || 0;
-        const h = Number(height) || 0;
-        const a = profile.age || 25;
-        const s = profile.sex || 'M';
-        const f = profile.frequency || 3;
-        
-        let calcWater = Math.round(w * 35);
-        if (s === 'M') calcWater += 300;
-        calcWater += (f * 100);
-        finalWater = calcWater;
-        setGoalWater(calcWater.toString());
-        
-        let bmr = (10 * w) + (6.25 * h) - (5 * a);
-        bmr += s === 'M' ? 5 : -161;
-        let multiplier = 1.2;
-        if (f >= 1 && f <= 3) multiplier = 1.375;
-        else if (f >= 4 && f <= 5) multiplier = 1.55;
-        else if (f >= 6) multiplier = 1.725;
-        finalCalories = Math.round(bmr * multiplier); // Sem ajuste de meta, mantém
-        setGoalCalories(finalCalories.toString());
-      }
+  const [goalProtein, setGoalProtein] = useState(profile.goalProtein?.toString() || '');
+  const [goalCarbs, setGoalCarbs] = useState(profile.goalCarbs?.toString() || '');
+  const [goalFat, setGoalFat] = useState(profile.goalFat?.toString() || '');
+  const [targetWeight, setTargetWeight] = useState(profile.targetWeight?.toString() || '');
+  const [goalFocusMinutes, setGoalFocusMinutes] = useState(profile.goalFocusMinutes?.toString() || '25');
 
-      await db.profiles.update(profile.id, {
+  const handleSave = async () => {
+    if (!profile.id) return;
+    
+    let finalCalories = Number(goalCalories);
+    let finalWater = Number(goalWater);
+    
+    if (autoCalculateWater) {
+      const bmr = calculateBMR(Number(weight), Number(height), parseInt(age) || 25, sex);
+      finalCalories = calculateTDEE(bmr, parseInt(frequency) || 3);
+      finalWater = calculateWater(Number(weight), sex, parseInt(frequency) || 3);
+    }
+    
+    await db.profiles.update(profile.id, {
+      sex,
+      age: parseInt(age) || 25,
+      frequency: parseInt(frequency) || 3,
         name,
         weight: Number(weight),
         height: Number(height),
@@ -81,12 +77,16 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         avatarUrl: avatarType === 'url' ? avatarUrl : undefined,
         iconName: avatarType === 'icon' ? selectedIcon : undefined,
         unitWeight,
-        unitHeight
+        unitHeight,
+        goalProtein: goalProtein ? Number(goalProtein) : undefined,
+        goalCarbs: goalCarbs ? Number(goalCarbs) : undefined,
+        goalFat: goalFat ? Number(goalFat) : undefined,
+        targetWeight: targetWeight ? Number(targetWeight) : undefined,
+        goalFocusMinutes: goalFocusMinutes ? Number(goalFocusMinutes) : undefined
       });
       setIsEditing(false);
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 2000);
-    }
   };
 
   const ActiveIconConfig = AVATAR_ICONS[selectedIcon] || AVATAR_ICONS.User;
@@ -117,7 +117,159 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         <CaretRight size={24} weight="bold" />
       </motion.button>
 
-      {/* Profile Settings */}
+      
+      {/* Profile Summary / Edit */}
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10 overflow-hidden">
+        {!isEditing ? (
+          <div>
+            <div className="flex justify-between items-start mb-6">
+              <div className="flex items-center gap-4">
+                <div className="w-16 h-16 rounded-full overflow-hidden bg-m3-surface-container-high flex items-center justify-center">
+                  {profile.avatarUrl ? (
+                    <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    <ActiveIcon size={32} weight="duotone" className={ActiveIconConfig.color} />
+                  )}
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-m3-on-background">{profile.name}</h2>
+                  <p className="text-sm font-medium text-m3-on-surface-variant">
+                    {profile.weight} {profile.unitWeight || 'kg'} • {profile.height} {profile.unitHeight || 'cm'}
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsEditing(true)}
+                className="px-4 py-2 bg-m3-primary/10 text-m3-primary font-bold rounded-full text-sm"
+              >
+                Editar
+              </button>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="bg-m3-surface p-4 rounded-xl border border-m3-outline/10">
+                <span className="block text-xs font-bold uppercase tracking-wider text-m3-on-surface-variant mb-1">Calorias (Meta)</span>
+                <span className="text-lg font-black text-m3-primary">{profile.goalCalories} <span className="text-xs font-normal">kcal</span></span>
+              </div>
+              <div className="bg-m3-surface p-4 rounded-xl border border-m3-outline/10">
+                <span className="block text-xs font-bold uppercase tracking-wider text-m3-on-surface-variant mb-1">Água (Meta)</span>
+                <span className="text-lg font-black text-blue-500">{profile.goalWater} <span className="text-xs font-normal">ml</span></span>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-bold text-m3-on-background">Editar Perfil</h3>
+              <div className="flex gap-2">
+                <button 
+                  onClick={() => setIsEditing(false)}
+                  className="px-3 py-1.5 bg-m3-surface-container-high text-m3-on-surface-variant font-bold rounded-full text-xs"
+                >
+                  Cancelar
+                </button>
+                <button 
+                  onClick={handleSave}
+                  className="px-3 py-1.5 bg-m3-primary text-m3-on-primary font-bold rounded-full text-xs"
+                >
+                  Salvar
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Nome</label>
+              <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary" />
+            </div>
+            
+            
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Sexo</label>
+                <select value={sex} onChange={e => setSex(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary">
+                  <option value="M">Masc</option>
+                  <option value="F">Fem</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Idade</label>
+                <input type="number" value={age} onChange={e => setAge(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary" />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Frequência</label>
+                <select value={frequency} onChange={e => setFrequency(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary">
+                  {[0,1,2,3,4,5,6,7].map(n => <option key={n} value={n}>{n}x</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Peso ({unitWeight})</label>
+                <input type="number" value={weight} onChange={e => setWeight(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary" />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Altura ({unitHeight})</label>
+                <input type="number" value={height} onChange={e => setHeight(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary" />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between p-3 bg-m3-surface-container-low rounded-xl">
+              <span className="text-sm font-medium text-m3-on-background">Cálculo Automático</span>
+              <button 
+                onClick={() => setAutoCalculateWater(!autoCalculateWater)}
+                className={`w-12 h-6 rounded-full p-1 transition-colors ${autoCalculateWater ? 'bg-m3-primary' : 'bg-m3-surface-container-highest'}`}
+              >
+                <div className={`w-4 h-4 rounded-full bg-m3-on-primary transition-transform ${autoCalculateWater ? 'translate-x-6' : 'translate-x-0'}`} />
+              </button>
+            </div>
+
+            {!autoCalculateWater && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Calorias (Meta)</label>
+                  <input type="number" value={goalCalories} onChange={e => setGoalCalories(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Água (Meta)</label>
+                  <input type="number" value={goalWater} onChange={e => setGoalWater(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary" />
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-m3-outline/10 space-y-3">
+              <h4 className="text-sm font-bold text-m3-on-background">Metas Personalizadas (Opcional)</h4>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Peso Alvo ({unitWeight})</label>
+                  <input type="number" value={targetWeight} onChange={e => setTargetWeight(e.target.value)} placeholder="Ex: 70" className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Foco Diário (minutos)</label>
+                  <input type="number" value={goalFocusMinutes} onChange={e => setGoalFocusMinutes(e.target.value)} placeholder="Ex: 45" className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta Proteína (g)</label>
+                  <input type="number" value={goalProtein} onChange={e => setGoalProtein(e.target.value)} placeholder="Auto" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta Carbos (g)</label>
+                  <input type="number" value={goalCarbs} onChange={e => setGoalCarbs(e.target.value)} placeholder="Auto" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta Gordura (g)</label>
+                  <input type="number" value={goalFat} onChange={e => setGoalFat(e.target.value)} placeholder="Auto" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
             <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/10">
         <h2 className="text-xl font-bold text-m3-on-background mb-4">Dados e Backup</h2>
         <p className="text-sm text-m3-on-surface-variant mb-6">Mantenha seus dados seguros exportando um backup completo. Você pode importar este arquivo mais tarde para restaurar seu progresso.</p>
@@ -155,50 +307,33 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
               className="hidden" 
               onChange={async (e) => {
                 const file = e.target.files?.[0];
-                if (!file) return;
-                try {
-                  if (confirm("Isto irá substituir os dados atuais. Tem certeza?")) {
-                    await db.delete();
-                    await db.open();
-                    await importInto(db, file, { clearTablesBeforeImport: true });
-                    alert('Backup restaurado com sucesso! O aplicativo será recarregado.');
-                    window.location.reload();
-                  }
-                } catch (err) {
-                  console.error('Import failed', err);
-                  alert('Falha ao restaurar backup.');
-                }
-              }} 
-            />
-          </label>
-
-          <label className="w-full bg-m3-surface-container-high hover:bg-m3-surface-container-highest text-m3-on-surface font-bold py-4 px-4 rounded-2xl transition-colors flex items-center justify-center gap-2 cursor-pointer">
-            <input 
-              type="file" 
-              accept=".json" 
-              className="hidden" 
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
                 if (!file || !profile.id) return;
                 try {
                   const text = await file.text();
                   const data = JSON.parse(text);
                   
-                  if (data.foods) {
-                    await db.foods.bulkAdd(data.foods.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
+                  // Basic schema validation
+                  if (!data.foods && !data.waterLogs && !data.tasks) {
+                    throw new Error("Invalid schema");
                   }
-                  if (data.waterLogs) {
-                    await db.waterLogs.bulkAdd(data.waterLogs.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
-                  }
-                  if (data.tasks) {
-                    await db.tasks.bulkAdd(data.tasks.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
-                  }
-                  if (data.sessions) {
-                    await db.sessions.bulkAdd(data.sessions.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
-                  }
-                  if (data.templates) {
-                    await db.templates.bulkAdd(data.templates.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
-                  }
+
+                  await db.transaction('rw', db.foods, db.waterLogs, db.tasks, db.sessions, db.templates, async () => {
+                    // Helper to prevent duplicates (rudimentary matching by properties)
+                    const dedup = async (table, items, matchFn) => {
+                      if (!items) return;
+                      const existing = await table.where('profileId').equals(profile.id).toArray();
+                      const toAdd = items.filter(item => {
+                        return !existing.some(ex => matchFn(item, ex));
+                      });
+                      await table.bulkAdd(toAdd.map(f => ({...f, id: undefined, profileId: profile.id})));
+                    };
+
+                    await dedup(db.foods, data.foods, (a, b) => a.name === b.name && a.dateStr === b.dateStr && a.calories === b.calories);
+                    await dedup(db.waterLogs, data.waterLogs, (a, b) => a.amount === b.amount && a.dateStr === b.dateStr);
+                    await dedup(db.tasks, data.tasks, (a, b) => a.title === b.title && a.dateStr === b.dateStr);
+                    await dedup(db.sessions, data.sessions, (a, b) => a.startTime === b.startTime);
+                    await dedup(db.templates, data.templates, (a, b) => a.name === b.name);
+                  });
                   alert('Backup importado com sucesso!');
                 } catch (err) {
                   console.error('Import failed', err);

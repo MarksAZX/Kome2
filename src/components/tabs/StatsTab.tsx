@@ -1,7 +1,27 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, UserProfile } from "../../db";
-import { TrendUp, CalendarCheck, Fire, Drop, Lightning, CaretLeft, CaretRight, Medal, CheckCircle, Target, Brain, Clock } from "@phosphor-icons/react";
-import {
+import { 
+  TrendUp, 
+  CalendarCheck, 
+  Fire, 
+  Drop, 
+  Lightning, 
+  CaretLeft, 
+  CaretRight, 
+  Medal, 
+  CheckCircle, 
+  Target, 
+  Brain, 
+  Clock,
+  SquaresFour,
+  Eye,
+  EyeSlash,
+  ArrowsIn,
+  ArrowsOut,
+  CaretUp,
+  CaretDown
+} from "@phosphor-icons/react";
+import { 
   AreaChart,
   Area,
   XAxis,
@@ -10,9 +30,13 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useState } from "react";
+import { calculateDailyPoints, isValidStreakDay } from "../../lib/health";
+import { motion, AnimatePresence } from "motion/react";
 
 export function StatsTab({ profile }: { profile: UserProfile }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [chartType, setChartType] = useState<"calories" | "water" | "focus">("calories");
+  const [chartDays, setChartDays] = useState<7 | 15 | 30>(7);
 
   const todayStr = new Date().toISOString().split("T")[0];
   const foods = useLiveQuery(
@@ -54,21 +78,42 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       : t.completed,
   ).length;
 
-  // Streak logic
-  const activeDates = new Set<string>();
-  foods?.forEach((f) => activeDates.add(f.dateStr));
-  waterLogs?.forEach((w) => activeDates.add(w.dateStr));
-  tasks?.forEach((t) => {
+  // Group items by date to calculate points
+  const itemsByDate: Record<string, { foods: any[], tasks: any[], waterLogs: any[] }> = {};
+  
+  const ensureDate = (date: string) => {
+    if (!itemsByDate[date]) itemsByDate[date] = { foods: [], tasks: [], waterLogs: [] };
+  };
+
+  foods?.forEach(f => {
+    ensureDate(f.dateStr);
+    itemsByDate[f.dateStr].foods.push(f);
+  });
+  
+  waterLogs?.forEach(w => {
+    ensureDate(w.dateStr);
+    itemsByDate[w.dateStr].waterLogs.push(w);
+  });
+  
+  tasks?.forEach(t => {
     if (t.recurrence === "daily" && t.completedDates) {
-      t.completedDates.forEach((d) => activeDates.add(d));
+      t.completedDates.forEach(d => {
+        ensureDate(d);
+        itemsByDate[d].tasks.push({ ...t, completed: true });
+      });
     } else if (t.completed) {
-      activeDates.add(t.dateStr);
+      ensureDate(t.dateStr);
+      itemsByDate[t.dateStr].tasks.push(t);
     }
   });
 
-  const uniqueDates = Array.from(activeDates).sort((a, b) =>
-    b.localeCompare(a),
-  );
+  const validDates = Object.keys(itemsByDate).filter(date => {
+    const data = itemsByDate[date];
+    const points = calculateDailyPoints(data.foods, data.tasks, data.waterLogs);
+    return isValidStreakDay(points);
+  });
+
+  const uniqueDates = validDates.sort((a, b) => b.localeCompare(a));
 
   let currentStreak = 0;
   if (uniqueDates.length > 0) {
@@ -99,38 +144,49 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   const todayFocusMinutes = todaySessions.reduce((acc, s) => acc + s.durationMinutes, 0);
 
   // Group foods by date for the chart
-  const dataMap = foods?.reduce(
-    (acc, food) => {
-      const date = food.dateStr.substring(5); // MM-DD
-      acc[date] = (acc[date] || 0) + food.calories;
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
+  const getDynamicChartData = () => {
+    const dataList = [];
+    const now = new Date();
+    for (let i = chartDays - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(now.getDate() - i);
+      const dateStr = d.toISOString().split("T")[0];
+      const shortLabel = d.toLocaleDateString("pt-BR", { day: "numeric" });
+      
+      let val = 0;
+      if (chartType === "calories") {
+        const dayFoods = foods?.filter(f => f.dateStr === dateStr) || [];
+        val = dayFoods.reduce((acc, f) => acc + f.calories, 0);
+      } else if (chartType === "water") {
+        const dayWater = waterLogs?.filter(w => w.dateStr === dateStr) || [];
+        val = dayWater.reduce((acc, w) => acc + w.amount, 0);
+      } else if (chartType === "focus") {
+        const daySessions = sessions?.filter(s => s.dateStr === dateStr) || [];
+        val = daySessions.reduce((acc, s) => acc + s.durationMinutes, 0);
+      }
 
-  const chartData = Object.keys(dataMap || {})
-    .sort()
-    .slice(-7)
-    .map((date) => ({
-      date,
-      calories: dataMap![date],
-    }));
+      dataList.push({
+        date: shortLabel,
+        value: val,
+        dateFull: dateStr
+      });
+    }
+    return dataList;
+  };
 
-  const displayData =
-    chartData.length > 0
-      ? chartData
-      : [
-          { date: "Seg", calories: 0 },
-          { date: "Ter", calories: 0 },
-          { date: "Qua", calories: 0 },
-          { date: "Qui", calories: 0 },
-        ];
+  const displayData = getDynamicChartData();
 
-    // Gamification logic
+  // Gamification logic
   const hasWaterBadge = currentStreak >= 7;
   const hasTaskBadge = todayTasks.length > 0 && todayCompletedTasks === todayTasks.length;
   const hasCalorieBadge = todayCalories <= profile.goalCalories && todayCalories > profile.goalCalories * 0.8;
   const totalBadges = [hasWaterBadge, hasTaskBadge, hasCalorieBadge].filter(Boolean).length;
+
+  // Long-term achievements computed logic
+  const allFoodsCount = foods?.length || 0;
+  const allSessionsCount = sessions?.length || 0;
+  const totalWaterLogged = waterLogs?.reduce((acc, w) => acc + w.amount, 0) || 0;
+  const completedTasksCount = tasks?.filter(t => t.recurrence === "daily" ? (t.completedDates?.length || 0) > 0 : t.completed).length || 0;
 
   // Calendar logic
   const getDaysInMonth = (year: number, month: number) =>
@@ -243,33 +299,75 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       </div>
 
 
-            {/* Gamification / Conquistas */}
-      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/5">
-        <div className="flex items-center gap-3 mb-4 text-m3-on-surface-variant">
-          <Medal size={20} weight="fill" className="text-yellow-500" />
-          <span className="font-medium text-base">Conquistas de Hoje</span>
-          <span className="ml-auto text-sm font-bold bg-m3-surface-container-high px-2 py-1 rounded-full">{totalBadges} / 3</span>
+      {/* Gamification / Conquistas */}
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 space-y-4">
+        <div>
+          <div className="flex items-center gap-3 text-m3-on-surface-variant">
+            <Medal size={20} weight="fill" className="text-yellow-500" />
+            <span className="font-bold text-base text-m3-on-surface">Conquistas de Hoje</span>
+            <span className="ml-auto text-xs font-bold bg-m3-surface-container-high px-2 py-1 rounded-full">{totalBadges} / 3</span>
+          </div>
+          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 mt-3">
+            <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasWaterBadge ? 'bg-blue-500/10 border-blue-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
+              <Drop size={22} weight={hasWaterBadge ? 'fill' : 'regular'} className={hasWaterBadge ? 'text-blue-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
+              <span className="text-[10px] font-bold text-m3-on-background">Hidratado</span>
+              <span className="text-[9px] text-m3-on-surface-variant leading-tight">7 dias seguidos</span>
+            </div>
+
+            <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasTaskBadge ? 'bg-green-500/10 border-green-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
+              <CheckCircle size={22} weight={hasTaskBadge ? 'fill' : 'regular'} className={hasTaskBadge ? 'text-green-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
+              <span className="text-[10px] font-bold text-m3-on-background">Produtivo</span>
+              <span className="text-[9px] text-m3-on-surface-variant leading-tight">Tarefas completas</span>
+            </div>
+
+            <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasCalorieBadge ? 'bg-orange-500/10 border-orange-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
+              <Target size={22} weight={hasCalorieBadge ? 'fill' : 'regular'} className={hasCalorieBadge ? 'text-orange-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
+              <span className="text-[10px] font-bold text-m3-on-background">Na Meta</span>
+              <span className="text-[9px] text-m3-on-surface-variant leading-tight">Calorias na faixa</span>
+            </div>
+          </div>
         </div>
-        <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
+
+        <div className="pt-3 border-t border-m3-outline/10 space-y-3">
+          <span className="font-bold text-sm text-m3-on-surface block">Marcos de Longo Prazo</span>
           
-          <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasWaterBadge ? 'bg-blue-500/10 border-blue-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
-            <Drop size={24} weight={hasWaterBadge ? 'fill' : 'regular'} className={hasWaterBadge ? 'text-blue-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
-            <span className="text-[10px] font-bold text-m3-on-background">Hidratado</span>
-            <span className="text-[9px] text-m3-on-surface-variant leading-tight">7 dias seguidos</span>
-          </div>
+          <div className="space-y-2.5">
+            {/* Iniciante Saudável */}
+            <div className="p-3 bg-m3-surface-container-low rounded-xl border border-m3-outline/5">
+              <div className="flex justify-between items-center text-xs font-bold text-m3-on-background mb-1">
+                <span>Iniciante Saudável (Registros)</span>
+                <span className="text-m3-primary">{Math.min(100, Math.round((allFoodsCount / 5) * 100))}%</span>
+              </div>
+              <div className="text-[10px] text-m3-on-surface-variant mb-1.5">Registre 5 alimentos ({allFoodsCount}/5)</div>
+              <div className="h-1.5 w-full bg-m3-surface-container-high rounded-full overflow-hidden">
+                <div style={{ width: `${Math.min(100, (allFoodsCount / 5) * 100)}%` }} className="h-full bg-m3-primary transition-all duration-500" />
+              </div>
+            </div>
 
-          <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasTaskBadge ? 'bg-green-500/10 border-green-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
-            <CheckCircle size={24} weight={hasTaskBadge ? 'fill' : 'regular'} className={hasTaskBadge ? 'text-green-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
-            <span className="text-[10px] font-bold text-m3-on-background">Produtivo</span>
-            <span className="text-[9px] text-m3-on-surface-variant leading-tight">Tarefas completas</span>
-          </div>
+            {/* Monge do Foco */}
+            <div className="p-3 bg-m3-surface-container-low rounded-xl border border-m3-outline/5">
+              <div className="flex justify-between items-center text-xs font-bold text-m3-on-background mb-1">
+                <span>Monge do Foco (Sessões)</span>
+                <span className="text-purple-500">{Math.min(100, Math.round((allSessionsCount / 3) * 100))}%</span>
+              </div>
+              <div className="text-[10px] text-m3-on-surface-variant mb-1.5">Complete 3 sessões de foco ({allSessionsCount}/3)</div>
+              <div className="h-1.5 w-full bg-m3-surface-container-high rounded-full overflow-hidden">
+                <div style={{ width: `${Math.min(100, (allSessionsCount / 3) * 100)}%` }} className="h-full bg-purple-500 transition-all duration-500" />
+              </div>
+            </div>
 
-          <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasCalorieBadge ? 'bg-orange-500/10 border-orange-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
-            <Target size={24} weight={hasCalorieBadge ? 'fill' : 'regular'} className={hasCalorieBadge ? 'text-orange-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
-            <span className="text-[10px] font-bold text-m3-on-background">Na Meta</span>
-            <span className="text-[9px] text-m3-on-surface-variant leading-tight">Calorias sob controle</span>
+            {/* Mestre d'Água */}
+            <div className="p-3 bg-m3-surface-container-low rounded-xl border border-m3-outline/5">
+              <div className="flex justify-between items-center text-xs font-bold text-m3-on-background mb-1">
+                <span>Mestre d'Água (Hidratação)</span>
+                <span className="text-blue-500">{Math.min(100, Math.round((totalWaterLogged / 10000) * 100))}%</span>
+              </div>
+              <div className="text-[10px] text-m3-on-surface-variant mb-1.5">Beba um total de 10L ({totalWaterLogged}ml/10000ml)</div>
+              <div className="h-1.5 w-full bg-m3-surface-container-high rounded-full overflow-hidden">
+                <div style={{ width: `${Math.min(100, (totalWaterLogged / 10000) * 100)}%` }} className="h-full bg-blue-500 transition-all duration-500" />
+              </div>
+            </div>
           </div>
-
         </div>
       </div>
 
@@ -354,18 +452,69 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       </div>
 
       {/* Chart Card */}
-      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/10">
-        <div className="flex items-center gap-3 mb-4 text-m3-on-surface-variant">
-          <TrendUp size={20} weight="duotone" />
-          <span className="font-medium text-base">Calorias (Últimos dias)</span>
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-m3-on-surface-variant">
+              <TrendUp size={20} weight="duotone" />
+              <span className="font-bold text-base text-m3-on-surface">Histórico & Análise</span>
+            </div>
+            
+            {/* Days Selection */}
+            <div className="flex bg-m3-surface-container-low p-0.5 rounded-lg border border-m3-outline/10 text-xs font-bold">
+              {([7, 15, 30] as const).map((days) => (
+                <button
+                  key={days}
+                  onClick={() => setChartDays(days)}
+                  className={`px-2.5 py-1 rounded-md transition-all ${chartDays === days ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'text-m3-on-surface-variant'}`}
+                >
+                  {days}D
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Metric Selector Tabs */}
+          <div className="grid grid-cols-3 gap-1 bg-m3-surface-container-low p-1 rounded-xl border border-m3-outline/5 text-xs font-bold">
+            <button
+              onClick={() => setChartType("calories")}
+              className={`py-2 px-1 rounded-lg transition-all flex items-center justify-center gap-1.5 ${chartType === "calories" ? 'bg-orange-500/10 text-orange-500 border border-orange-500/20' : 'text-m3-on-surface-variant'}`}
+            >
+              <Target size={14} />
+              Calorias
+            </button>
+            <button
+              onClick={() => setChartType("water")}
+              className={`py-2 px-1 rounded-lg transition-all flex items-center justify-center gap-1.5 ${chartType === "water" ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'text-m3-on-surface-variant'}`}
+            >
+              <Drop size={14} />
+              Água
+            </button>
+            <button
+              onClick={() => setChartType("focus")}
+              className={`py-2 px-1 rounded-lg transition-all flex items-center justify-center gap-1.5 ${chartType === "focus" ? 'bg-purple-500/10 text-purple-500 border border-purple-500/20' : 'text-m3-on-surface-variant'}`}
+            >
+              <Clock size={14} />
+              Foco
+            </button>
+          </div>
         </div>
-        <div className="h-40 w-full">
+
+        <div className="h-44 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={displayData}>
               <defs>
-                <linearGradient id="colorCal" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#9cd67d" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#9cd67d" stopOpacity={0} />
+                <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop 
+                    offset="5%" 
+                    stopColor={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : "#a855f7"} 
+                    stopOpacity={0.35} 
+                  />
+                  <stop 
+                    offset="95%" 
+                    stopColor={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : "#a855f7"} 
+                    stopOpacity={0} 
+                  />
                 </linearGradient>
               </defs>
               <XAxis
@@ -383,21 +532,29 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 hide
               />
               <Tooltip
-                contentStyle={{
-                  backgroundColor: "#1e201c",
-                  borderRadius: "12px",
-                  border: "none",
-                  color: "#e2e3d8",
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    const unit = chartType === "calories" ? " kcal" : chartType === "water" ? " ml" : " min";
+                    return (
+                      <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-xl p-2.5 shadow-md text-xs font-bold">
+                        <p className="text-m3-on-surface-variant mb-0.5">{data.dateFull}</p>
+                        <p className={`text-sm ${chartType === "calories" ? 'text-orange-400' : chartType === "water" ? 'text-blue-400' : 'text-purple-400'}`}>
+                          {payload[0].value}{unit}
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
                 }}
-                itemStyle={{ color: "#9cd67d" }}
               />
               <Area
                 type="monotone"
-                dataKey="calories"
-                stroke="#9cd67d"
+                dataKey="value"
+                stroke={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : "#a855f7"}
                 strokeWidth={3}
                 fillOpacity={1}
-                fill="url(#colorCal)"
+                fill="url(#chartGradient)"
               />
             </AreaChart>
           </ResponsiveContainer>

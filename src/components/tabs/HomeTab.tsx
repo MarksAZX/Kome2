@@ -2,16 +2,38 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, UserProfile, TaskItem } from '../../db';
-import { CheckCircle, Circle, Plus, X, ListChecks, User } from '@phosphor-icons/react';
+import { 
+  CheckCircle, 
+  Circle, 
+  Plus, 
+  X, 
+  ListChecks, 
+  User,
+  SquaresFour,
+  Eye,
+  EyeSlash,
+  ArrowsIn,
+  ArrowsOut,
+  CaretUp,
+  CaretDown,
+  Fire,
+  TrendUp,
+  Clock,
+  Target,
+  Brain
+} from '@phosphor-icons/react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { calculateBMI, AVATAR_ICONS } from '../../lib/utils';
 import { TaskList } from './TaskList';
 
+const DEFAULT_HOME_LAYOUT = ["calories", "tasks", "bmi", "weight", "focus", "protein"];
+
 export function HomeTab({ profile }: { profile: UserProfile }) {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskRecurrence, setNewTaskRecurrence] = useState<'none' | 'daily' | 'custom'>('none');
+  const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
   
   const today = new Date().toISOString().split('T')[0];
   const allTasks = useLiveQuery(() => db.tasks.where('profileId').equals(profile.id!).toArray(), [profile.id]);
@@ -20,6 +42,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
   const tasks = allTasks?.filter(t => t.dateStr === today || t.recurrence === 'daily') || [];
 
   const todayFoods = useLiveQuery(() => db.foods.where({ profileId: profile.id!, dateStr: today }).toArray(), [profile.id]);
+  const sessions = useLiveQuery(() => db.sessions.where({ profileId: profile.id!, dateStr: today }).toArray(), [profile.id]);
 
   const handleAdd = async () => {
     if (!newTaskTitle.trim() || !profile.id) return;
@@ -43,12 +66,177 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
   
   const todayCalories = todayFoods?.reduce((acc, f) => acc + f.calories, 0) || 0;
   const progressCalories = profile.goalCalories ? Math.min(100, (todayCalories / profile.goalCalories) * 100) : 0;
+
+  const todayProtein = todayFoods?.reduce((acc, f) => acc + (f.protein || 0), 0) || 0;
+  const goalProtein = profile.goalProtein || Math.round((profile.goalCalories * 0.3) / 4);
+  const progressProtein = Math.min(100, (todayProtein / goalProtein) * 100);
+
+  const todayFocusMinutes = sessions?.reduce((acc, s) => acc + s.durationMinutes, 0) || 0;
+  const goalFocusMinutes = profile.goalFocusMinutes || 25;
+  const progressFocus = Math.min(100, (todayFocusMinutes / goalFocusMinutes) * 100);
   
   const bmiData = calculateBMI(profile.weight, profile.height, profile.unitWeight, profile.unitHeight);
   
   const [imgError, setImgError] = useState(false);
   const ActiveIconConfig = AVATAR_ICONS[profile.iconName || 'User'] || AVATAR_ICONS.User;
   const ActiveIcon = ActiveIconConfig.icon;
+
+  const activeLayout = profile.homeLayout || DEFAULT_HOME_LAYOUT;
+  const widgetSizes = profile.homeWidgetSizes || {};
+
+  const toggleWidget = async (widgetId: string) => {
+    if (!profile.id) return;
+    let newLayout = [...activeLayout];
+    if (newLayout.includes(widgetId)) {
+      newLayout = newLayout.filter((id) => id !== widgetId);
+    } else {
+      newLayout.push(widgetId);
+    }
+    await db.profiles.update(profile.id, { homeLayout: newLayout });
+  };
+
+  const toggleWidgetSize = async (widgetId: string) => {
+    if (!profile.id) return;
+    const size = widgetSizes[widgetId] || (widgetId === "calories" || widgetId === "tasks" ? "large" : "small");
+    await db.profiles.update(profile.id, {
+      homeWidgetSizes: {
+        ...widgetSizes,
+        [widgetId]: size === "large" ? "small" : "large",
+      },
+    });
+  };
+
+  const moveWidget = async (index: number, direction: -1 | 1) => {
+    if (!profile.id) return;
+    const newLayout = [...activeLayout];
+    if (index + direction < 0 || index + direction >= newLayout.length) return;
+    const temp = newLayout[index];
+    newLayout[index] = newLayout[index + direction];
+    newLayout[index + direction] = temp;
+    await db.profiles.update(profile.id, { homeLayout: newLayout });
+  };
+
+  const WidgetCalories = () => (
+    <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.01] active:scale-[0.99] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32 border border-m3-outline/5">
+      <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase flex items-center gap-1.5">
+        <Fire size={14} className="text-orange-400" weight="fill" /> Calorias
+      </h2>
+      <div className="mt-auto mb-2">
+        <div className="flex items-baseline gap-1">
+          <span className="text-2xl font-bold text-m3-on-background">{Math.round(todayCalories)}</span>
+          <span className="text-m3-on-surface-variant font-medium text-xs">/ {profile.goalCalories} kcal</span>
+        </div>
+      </div>
+      <div className="h-1.5 w-full bg-m3-surface-container-highest rounded-full overflow-hidden">
+        <motion.div 
+          initial={{ width: 0 }}
+          animate={{ width: `${progressCalories}%` }}
+          transition={{ duration: 1, ease: "easeOut" }}
+          className={`h-full rounded-full ${progressCalories >= 100 ? 'bg-m3-error' : 'bg-orange-400'}`}
+        />
+      </div>
+    </div>
+  );
+
+  const WidgetTasks = () => (
+    <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.01] active:scale-[0.99] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32 border border-m3-outline/5">
+      <div className="absolute top-0 right-0 p-3 opacity-5 pointer-events-none">
+        <ListChecks size={60} />
+      </div>
+      <div className="relative z-10 flex flex-col h-full justify-between">
+        <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase flex items-center gap-1.5">
+          <ListChecks size={14} className="text-m3-primary" weight="fill" /> Tarefas
+        </h2>
+        <div className="mt-auto mb-2">
+          <div className="flex items-baseline gap-1">
+            <span className="text-2xl font-bold text-m3-on-background">{Math.round(progressTasks)}%</span>
+            <span className="text-m3-on-surface-variant font-medium text-xs">concluídas</span>
+          </div>
+        </div>
+        <div className="h-1.5 w-full bg-m3-surface-container-highest rounded-full overflow-hidden">
+          <motion.div 
+            initial={{ width: 0 }}
+            animate={{ width: `${progressTasks}%` }}
+            transition={{ duration: 1, ease: "easeOut" }}
+            className="h-full bg-m3-primary rounded-full"
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  const WidgetBMI = () => (
+    <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.01] p-4 flex flex-col justify-between h-32 border border-m3-outline/10 shadow-sm">
+      <span className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
+        <Target size={14} className="text-teal-400" weight="fill" /> IMC
+      </span>
+      <div>
+        <span className="text-2xl font-extrabold text-m3-on-background block leading-none mb-1">{bmiData.bmi}</span>
+        <span className={`text-[10px] font-bold ${bmiData.color} px-2 py-0.5 rounded-full bg-m3-surface-container-high border border-m3-outline/5`}>{bmiData.label}</span>
+      </div>
+    </div>
+  );
+
+  const WidgetWeight = () => (
+    <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.01] p-4 flex flex-col justify-between h-32 border border-m3-outline/10 shadow-sm">
+      <span className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
+        <TrendUp size={14} className="text-blue-500" weight="fill" /> Peso
+      </span>
+      <div>
+        <span className="text-2xl font-extrabold text-m3-on-background block leading-none">
+          {profile.weight}
+          <span className="text-xs text-m3-on-surface-variant ml-0.5 font-semibold">{profile.unitWeight || 'kg'}</span>
+        </span>
+        {profile.targetWeight ? (
+          <span className="text-[10px] font-bold text-m3-primary block truncate mt-1">
+            Meta: {profile.targetWeight} {profile.unitWeight || 'kg'} ({profile.weight > profile.targetWeight ? `-${(profile.weight - profile.targetWeight).toFixed(1)}` : `+${(profile.targetWeight - profile.weight).toFixed(1)}`})
+          </span>
+        ) : (
+          <span className="text-[10px] font-medium text-m3-on-surface-variant block mt-1">Meta: Manter</span>
+        )}
+      </div>
+    </div>
+  );
+
+  const WidgetFocus = () => (
+    <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.01] p-4 flex flex-col justify-between h-32 border border-m3-outline/10 shadow-sm">
+      <div className="flex justify-between items-center">
+        <span className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
+          <Clock size={14} className="text-purple-400" weight="fill" /> Foco
+        </span>
+        <span className="text-[10px] font-bold text-purple-400">{Math.round(progressFocus)}%</span>
+      </div>
+      <div>
+        <span className="text-2xl font-extrabold text-m3-on-background block leading-none">
+          {todayFocusMinutes}
+          <span className="text-xs text-m3-on-surface-variant ml-0.5 font-semibold">/ {goalFocusMinutes}m</span>
+        </span>
+        <div className="h-1 w-full bg-m3-surface-container-highest rounded-full overflow-hidden mt-1.5">
+          <motion.div initial={{ width: 0 }} animate={{ width: `${progressFocus}%` }} className="h-full bg-purple-500" />
+        </div>
+      </div>
+    </div>
+  );
+
+  const WidgetProtein = () => (
+    <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.01] p-4 flex flex-col justify-between h-32 border border-m3-outline/10 shadow-sm">
+      <div className="flex justify-between items-center">
+        <span className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
+          <Brain size={14} className="text-amber-500" weight="fill" /> Proteína
+        </span>
+        <span className="text-[10px] font-bold text-orange-400">{Math.round(progressProtein)}%</span>
+      </div>
+      <div>
+        <span className="text-2xl font-extrabold text-m3-on-background block leading-none">
+          {todayProtein}
+          <span className="text-xs text-m3-on-surface-variant ml-0.5 font-semibold">/ {goalProtein}g</span>
+        </span>
+        <div className="h-1 w-full bg-m3-surface-container-highest rounded-full overflow-hidden mt-1.5">
+          <motion.div initial={{ width: 0 }} animate={{ width: `${progressProtein}%` }} className="h-full bg-orange-400" />
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="p-4 space-y-5 pb-12 min-h-full">
@@ -59,80 +247,180 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
             {format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
           </p>
         </div>
-        <div className={`w-12 h-12 rounded-full flex items-center justify-center overflow-hidden border-2 border-m3-surface-container shadow-sm ${profile.avatarUrl && !imgError ? 'bg-m3-primary-container' : ActiveIconConfig.bg}`}>
-          {profile.avatarUrl && !imgError ? (
-            <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" onError={() => setImgError(true)} />
-          ) : (
-            <ActiveIcon size={24} weight="fill" className={ActiveIconConfig.color} />
-          )}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsLayoutEditOpen(true)}
+            className="w-10 h-10 rounded-full bg-m3-surface-container flex items-center justify-center text-m3-on-surface-variant hover:text-m3-primary transition-all active:scale-90"
+            title="Organizar Painel"
+          >
+            <SquaresFour size={24} weight="fill" />
+          </button>
+          <div className={`w-12 h-12 rounded-full flex items-center justify-center overflow-hidden border-2 border-m3-surface-container shadow-sm ${profile.avatarUrl && !imgError ? 'bg-m3-primary-container' : ActiveIconConfig.bg}`}>
+            {profile.avatarUrl && !imgError ? (
+              <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" onError={() => setImgError(true)} />
+            ) : (
+              <ActiveIcon size={24} weight="fill" className={ActiveIconConfig.color} />
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Progress Card */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Calorias */}
-        <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32">
-          <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase">Calorias</h2>
-          <div className="mt-auto mb-2">
-            <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-m3-on-background">{Math.round(todayCalories)}</span>
-              <span className="text-m3-on-surface-variant font-medium text-xs">/ {profile.goalCalories}</span>
-            </div>
-          </div>
-          <div className="h-1.5 w-full bg-m3-surface-container-highest rounded-full overflow-hidden">
-            <motion.div 
-              initial={{ width: 0 }}
-              animate={{ width: `${progressCalories}%` }}
-              transition={{ duration: 1, ease: "easeOut" }}
-              className={`h-full rounded-full ${progressCalories >= 100 ? 'bg-m3-error' : 'bg-orange-400'}`}
-            />
-          </div>
-        </div>
-
-        {/* Tarefas */}
-        <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32">
-          <div className="absolute top-0 right-0 p-3 opacity-5 pointer-events-none">
-            <ListChecks size={60} />
-          </div>
-          <div className="relative z-10 flex flex-col h-full justify-between">
-            <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase">Tarefas</h2>
-            <div className="mt-auto mb-2">
-              <div className="flex items-baseline gap-1">
-                <span className="text-2xl font-bold text-m3-on-background">{Math.round(progressTasks)}%</span>
-              </div>
-            </div>
-            <div className="h-1.5 w-full bg-m3-surface-container-highest rounded-full overflow-hidden">
+      {/* Dynamic Layout of Widgets */}
+      <div className="grid grid-cols-2 gap-3 auto-rows-max">
+        <AnimatePresence>
+          {activeLayout.map((widgetId) => {
+            const size = widgetSizes[widgetId] || (widgetId === "calories" || widgetId === "tasks" ? "large" : "small");
+            const colSpan = size === "large" ? "col-span-2" : "col-span-1";
+            return (
               <motion.div 
-                initial={{ width: 0 }}
-                animate={{ width: `${progressTasks}%` }}
-                transition={{ duration: 1, ease: "easeOut" }}
-                className="h-full bg-m3-primary rounded-full"
-              />
-            </div>
-          </div>
-        </div>
+                key={widgetId} 
+                layout
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.3 }}
+                className={`${colSpan}`}
+              >
+                {widgetId === "calories" && <WidgetCalories />}
+                {widgetId === "tasks" && <WidgetTasks />}
+                {widgetId === "bmi" && <WidgetBMI />}
+                {widgetId === "weight" && <WidgetWeight />}
+                {widgetId === "focus" && <WidgetFocus />}
+                {widgetId === "protein" && <WidgetProtein />}
+              </motion.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
-      
-      {/* Mini Widgets */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 flex flex-col justify-between h-28 border border-m3-outline/10 shadow-sm">
-          <span className="text-[13px] font-medium text-m3-on-surface-variant mb-1">IMC Atual</span>
-          <div>
-            <span className="text-2xl font-bold text-m3-on-background block">{bmiData.bmi}</span>
-            <span className={`text-[11px] font-bold ${bmiData.color}`}>{bmiData.label}</span>
-          </div>
+
+      {activeLayout.length === 0 && (
+        <div className="text-center p-10 text-m3-on-surface-variant bg-m3-surface-container/30 border-2 border-dashed border-m3-outline/10 rounded-2xl">
+          Você ocultou todos os cards. Toque no ícone de grade no topo para organizá-los.
         </div>
-        <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-4 flex flex-col justify-between h-28 border border-m3-outline/10 shadow-sm">
-          <span className="text-[13px] font-medium text-m3-on-surface-variant mb-1">Peso</span>
-          <div>
-            <span className="text-2xl font-bold text-m3-on-background block">{profile.weight}<span className="text-sm text-m3-on-surface-variant ml-1">{profile.unitWeight || 'kg'}</span></span>
-            <span className="text-[11px] font-medium text-m3-on-surface-variant">Meta: Manter</span>
+      )}
+
+      {/* Layout Edit Modal */}
+      <AnimatePresence>
+        {isLayoutEditOpen && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl"
+            >
+              <h3 className="text-xl font-bold mb-1 text-m3-on-surface">Organizar Painel</h3>
+              <p className="text-xs text-m3-on-surface-variant mb-4">Reordene, mude o tamanho ou oculte os cards do topo.</p>
+              
+              <div className="space-y-3 mb-6 max-h-[350px] overflow-y-auto pr-1 no-scrollbar">
+                {[
+                  ...activeLayout,
+                  ...DEFAULT_HOME_LAYOUT.filter(id => !activeLayout.includes(id))
+                ].map((widgetId, index) => {
+                  const isActive = activeLayout.includes(widgetId);
+                  const activeIndex = activeLayout.indexOf(widgetId);
+                  const isFirst = activeIndex === 0;
+                  const isLast = activeIndex === activeLayout.length - 1;
+                  const size = widgetSizes[widgetId] || (widgetId === "calories" || widgetId === "tasks" ? "large" : "small");
+
+                  const info = 
+                    widgetId === "calories" ? { label: "Calorias (Consumo)", icon: Fire, color: "text-orange-400" } :
+                    widgetId === "tasks" ? { label: "Tarefas Diárias", icon: ListChecks, color: "text-m3-primary" } :
+                    widgetId === "bmi" ? { label: "Índice de Massa Corporal (IMC)", icon: Target, color: "text-teal-400" } :
+                    widgetId === "weight" ? { label: "Acompanhamento de Peso", icon: TrendUp, color: "text-blue-500" } :
+                    widgetId === "focus" ? { label: "Sessões de Foco", icon: Clock, color: "text-purple-400" } :
+                    { label: "Consumo de Proteínas", icon: Brain, color: "text-amber-500" };
+
+                  const Icon = info.icon;
+
+                  return (
+                    <div 
+                      key={widgetId} 
+                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
+                        isActive 
+                          ? "bg-m3-surface-container-high border-m3-outline/20 shadow-sm" 
+                          : "bg-m3-surface-container-lowest border-dashed border-m3-outline/10 opacity-60"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={`p-2 rounded-xl shrink-0 ${isActive ? 'bg-m3-surface-container-highest' : 'bg-m3-surface-container'}`}>
+                          <Icon size={18} className={info.color} weight="fill" />
+                        </div>
+                        <div className="text-left min-w-0">
+                          <p className="text-sm font-bold text-m3-on-surface truncate leading-tight">{info.label}</p>
+                          <span className="text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-wider block mt-0.5">
+                            {isActive ? (size === "large" ? "Largura Total" : "Meia Largura") : "Oculto"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-0.5">
+                        {/* Toggle Size */}
+                        {isActive && (
+                          <button
+                            onClick={() => toggleWidgetSize(widgetId)}
+                            className="p-1.5 hover:bg-m3-surface-container-highest rounded-lg text-m3-on-surface-variant transition-colors"
+                            title={size === "large" ? "Tornar menor" : "Tornar maior"}
+                          >
+                            {size === "large" ? <ArrowsIn size={14} weight="bold" /> : <ArrowsOut size={14} weight="bold" />}
+                          </button>
+                        )}
+
+                        {/* Reorder Up */}
+                        {isActive && (
+                          <button
+                            disabled={isFirst}
+                            onClick={() => moveWidget(activeIndex, -1)}
+                            className="p-1.5 hover:bg-m3-surface-container-highest disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-all"
+                            title="Subir"
+                          >
+                            <CaretUp size={14} weight="bold" />
+                          </button>
+                        )}
+
+                        {/* Reorder Down */}
+                        {isActive && (
+                          <button
+                            disabled={isLast || activeLayout.length <= 1}
+                            onClick={() => moveWidget(activeIndex, 1)}
+                            className="p-1.5 hover:bg-m3-surface-container-highest disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-all"
+                            title="Descer"
+                          >
+                            <CaretDown size={14} weight="bold" />
+                          </button>
+                        )}
+
+                        {/* Visibility Toggle */}
+                        <button
+                          onClick={() => toggleWidget(widgetId)}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            isActive 
+                              ? "text-m3-primary hover:bg-m3-primary/10" 
+                              : "text-m3-on-surface-variant hover:bg-m3-surface-container-highest"
+                          }`}
+                          title={isActive ? "Ocultar card" : "Exibir card"}
+                        >
+                          {isActive ? <Eye size={16} weight="bold" /> : <EyeSlash size={16} weight="bold" />}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <button
+                onClick={() => setIsLayoutEditOpen(false)}
+                className="w-full py-3 bg-m3-primary hover:bg-m3-primary/90 text-m3-on-primary rounded-xl font-bold transition-all"
+              >
+                Concluir
+              </button>
+            </motion.div>
           </div>
-        </div>
-      </div>
+        )}
+      </AnimatePresence>
 
       {/* Tasks List */}
-      <div>
+      <div className="pt-1">
         <h3 className="text-lg font-bold text-m3-on-background mb-3">Minhas Tarefas</h3>
         <TaskList tasks={tasks} profileId={profile.id!} today={today} />
       </div>

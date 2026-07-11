@@ -1,4 +1,4 @@
-import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner } from "@phosphor-icons/react";
+import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner, CaretDown } from "@phosphor-icons/react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -147,24 +147,97 @@ const getNutrientValue = (food: USDAFood, id: number, keyword: string) => {
   return byName ? byName.value : 0;
 };
 
+const normalizeStr = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 export function AddFoodModal({ 
   profileId, 
-  mealName,
-  onClose,
-  onAdded 
+  mealName, 
+  onClose, 
+  onAdded, 
+  editFood 
 }: { 
-  profileId: number, 
-  mealName: string,
-  onClose: () => void,
-  onAdded: () => void
+  profileId: number; 
+  mealName: string; 
+  onClose: () => void; 
+  onAdded: () => void; 
+  editFood?: any; 
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<USDAFood[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedFood, setSelectedFood] = useState<USDAFood | null>(null);
   const [showScanner, setShowScanner] = useState(false);
+
+  const [selectedFood, setSelectedFood] = useState<USDAFood | null>(editFood ? {
+    fdcId: editFood.id,
+    description: editFood.name,
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: (editFood.calories / editFood.amount) * 100 },
+      { nutrientId: 1003, nutrientName: "Protein", value: (editFood.protein / editFood.amount) * 100 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: (editFood.carbs / editFood.amount) * 100 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: (editFood.fat / editFood.amount) * 100 },
+    ]
+  } : null);
   
-  const [amount, setAmount] = useState('100'); // Default 100g
+  const [amount, setAmount] = useState(editFood?.amount?.toString() || '100');
+  
+  const UNITS = [
+    { label: 'g', value: 'g' },
+    { label: 'ml', value: 'ml' },
+    { label: 'unidade', value: 'unidade' },
+    { label: 'fatia', value: 'fatia' },
+    { label: 'colher de sopa', value: 'colher de sopa' },
+    { label: 'xícara', value: 'xícara' },
+  ];
+  
+  const [unit, setUnit] = useState(editFood?.unit || 'g');
+  const [unitWeightMap, setUnitWeightMap] = useState<Record<string, string>>({});
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  const handleSelectFood = (food: USDAFood) => {
+    setSelectedFood(food);
+    const name = normalizeStr(food.description);
+    let defaultUnit = 'g';
+    let defaultAmount = '100';
+    let weightForUnit = '';
+    
+    if (name.includes('unidade') || name.includes('und')) {
+      defaultUnit = 'unidade';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '100';
+    } else if (name.includes('fatia')) {
+      defaultUnit = 'fatia';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '30';
+    } else if (name.includes('colher de sopa') || name.includes('colher (sopa)')) {
+      defaultUnit = 'colher de sopa';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '15';
+    } else if (name.includes('xicara') || name.includes('xícara')) {
+      defaultUnit = 'xícara';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '150';
+    } else if (name.includes('ml') || name.includes('litro') || name.includes('suco') || name.includes('leite')) {
+      defaultUnit = 'ml';
+      defaultAmount = name.includes('litro') ? '1000' : '200';
+    }
+    
+    setUnit(defaultUnit);
+    setAmount(defaultAmount);
+    if (defaultUnit !== 'g' && defaultUnit !== 'ml') {
+      setUnitWeightMap(prev => ({...prev, [defaultUnit]: weightForUnit || '100'}));
+    }
+  };
+
+  
+  const getWeightInGrams = () => {
+    if (unit === 'g' || unit === 'ml') return Number(amount);
+    const weightPerUnit = Number(unitWeightMap[unit]) || (unit === 'unidade' ? 100 : unit === 'fatia' ? 30 : unit === 'colher de sopa' ? 15 : unit === 'xícara' ? 240 : 100);
+    return Number(amount) * weightPerUnit;
+  };
+ // Default 100g
 
     const recentFoods = useLiveQuery(() => db.foodCache.orderBy('lastUsed').reverse().limit(10).toArray()) || [];
   const favFoods = useLiveQuery(() => db.foodCache.where('isFavorite').equals(1).toArray()) || [];
@@ -218,7 +291,8 @@ export function AddFoodModal({
         let combinedResults: USDAFood[] = [];
         
         // 1. Local Cache
-        const localCache = await db.foodCache.where('searchTerms').startsWithIgnoreCase(query).limit(5).toArray();
+        const allCached = await db.foodCache.toArray();
+        const localCache = allCached.filter(c => normalizeStr(c.description).includes(normalizeStr(query))).slice(0, 5);
         const mappedCache = localCache.map(c => ({
           fdcId: Number(c.fdcId) || Date.now(),
           description: c.description,
@@ -244,7 +318,7 @@ export function AddFoodModal({
                 ]
               }));
               for (const f of offFoods) {
-                if (!combinedResults.find(r => r.description.toLowerCase() === f.description.toLowerCase())) {
+                if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
                    combinedResults.push(f);
                 }
               }
@@ -261,7 +335,7 @@ export function AddFoodModal({
                 const data = await res.json();
                 const apiFoods = data.foods || [];
                 for (const f of apiFoods) {
-                  if (!combinedResults.find(r => r.description.toLowerCase() === f.description.toLowerCase())) {
+                  if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
                     combinedResults.push(f);
                   }
                 }
@@ -270,9 +344,9 @@ export function AddFoodModal({
         }
         
         // 4. Common Foods (Offline baseline)
-        const localFoods = COMMON_FOODS.filter(f => f.description.toLowerCase().includes(query.toLowerCase()));
+        const localFoods = COMMON_FOODS.filter(f => normalizeStr(f.description).includes(normalizeStr(query)));
         for (const f of localFoods) {
-          if (!combinedResults.find(r => r.description.toLowerCase() === f.description.toLowerCase())) {
+          if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
             combinedResults.push(f);
           }
         }
@@ -289,39 +363,46 @@ export function AddFoodModal({
   }, [query]);
 
   const handleAdd = async () => {
-    if (!selectedFood) return;
+    if (!selectedFood || !amount) return;
     
     const calsPer100 = getNutrientValue(selectedFood, 1008, 'energy');
     const proteinPer100 = getNutrientValue(selectedFood, 1003, 'protein');
     const carbsPer100 = getNutrientValue(selectedFood, 1005, 'carbohydrate');
     const fatPer100 = getNutrientValue(selectedFood, 1004, 'lipid');
-
-    const ratio = Number(amount) / 100;
-
-    await db.foods.add({
+    
+    const weightInGrams = getWeightInGrams();
+    const ratio = weightInGrams / 100;
+    const finalUnit = unit === 'ml' ? 'ml' : 'g';
+    
+    const data = {
       profileId,
       name: selectedFood.description,
       calories: Math.round(calsPer100 * ratio),
       protein: Math.round(proteinPer100 * ratio),
       carbs: Math.round(carbsPer100 * ratio),
       fat: Math.round(fatPer100 * ratio),
-      amount: Number(amount),
-      unit: 'g',
-      mealName,
-      timestamp: Date.now(),
-      dateStr: new Date().toISOString().split('T')[0]
-    });
+      amount: weightInGrams,
+      unit: finalUnit,
+      mealName: editFood ? editFood.mealName : mealName, // Allow switching meals? Just keep existing for now.
+      timestamp: editFood ? editFood.timestamp : Date.now(),
+      dateStr: editFood ? editFood.dateStr : new Date().toISOString().split('T')[0]
+    };
 
-    try {
-      await db.foodCache.put({
-        fdcId: selectedFood.fdcId,
-        description: selectedFood.description,
-        foodNutrients: selectedFood.foodNutrients,
-        searchTerms: selectedFood.description.toLowerCase(),
-        lastUsed: Date.now()
-      });
-    } catch(e) { console.error(e) }
-
+    if (editFood) {
+      await db.foods.update(editFood.id, data);
+    } else {
+      await db.foods.add(data);
+      try {
+        await db.foodCache.put({
+          fdcId: selectedFood.fdcId,
+          description: selectedFood.description,
+          foodNutrients: selectedFood.foodNutrients,
+          searchTerms: selectedFood.description.toLowerCase(),
+          lastUsed: Date.now()
+        });
+      } catch(e) { console.error(e) }
+    }
+    
     onAdded();
     onClose();
   };
@@ -371,17 +452,25 @@ export function AddFoodModal({
                 </div>
               )}
 
-              {!loading && query && results.map(food => (
-                <div key={food.fdcId} className="relative group">
-                  <button 
-                    onClick={() => setSelectedFood(food)}
+              {!loading && query && results.map((food, i) => (
+                <motion.div 
+                  initial={{ opacity: 0, y: 15 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.04, type: 'spring', stiffness: 300, damping: 24 }}
+                  key={food.fdcId} 
+                  className="relative group"
+                >
+                  <motion.button 
+                    whileHover={{ scale: 0.99 }}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => handleSelectFood(food)}
                     className="w-full text-left p-4 pr-12 rounded-2xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                   >
                     <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                     <span className="text-xs font-medium text-m3-on-surface-variant">
-                      {getNutrientValue(food, 1008, 'energy')} kcal / 100g
+                      {getNutrientValue(food, 1008, 'energy')} kcal • C: {getNutrientValue(food, 1005, 'carbohydrate')} P: {getNutrientValue(food, 1003, 'protein')} G: {getNutrientValue(food, 1004, 'lipid')} / 100g
                     </span>
-                  </button>
+                  </motion.button>
                   <button
                     onClick={async (e) => { 
                       e.stopPropagation(); 
@@ -403,7 +492,7 @@ export function AddFoodModal({
                   >
                     <Heart size={20} />
                   </button>
-                </div>
+                </motion.div>
               ))}
 
               {!query && !loading && (
@@ -415,24 +504,32 @@ export function AddFoodModal({
                         Favoritos
                       </h4>
                       <div className="space-y-2">
-                        {favFoods.map((food: any) => (
-                          <div key={food.fdcId} className="relative group">
-                            <button 
-                              onClick={() => setSelectedFood(food)}
+                        {favFoods.map((food: any, i: number) => (
+                          <motion.div 
+                            initial={{ opacity: 0, y: 15 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: i * 0.04, type: 'spring', stiffness: 300, damping: 24 }}
+                            key={food.fdcId} 
+                            className="relative group"
+                          >
+                            <motion.button 
+                              whileHover={{ scale: 0.99 }}
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() => handleSelectFood(food)}
                               className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                             >
                               <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                               <span className="text-xs font-medium text-m3-on-surface-variant">
-                                {getNutrientValue(food, 1008, 'energy')} kcal / 100g
+                                {getNutrientValue(food, 1008, 'energy')} kcal • C: {getNutrientValue(food, 1005, 'carbohydrate')} P: {getNutrientValue(food, 1003, 'protein')} G: {getNutrientValue(food, 1004, 'lipid')} / 100g
                               </span>
-                            </button>
+                            </motion.button>
                             <button
                               onClick={async (e) => { e.stopPropagation(); await db.foodCache.update(food.fdcId, { isFavorite: 0 }); }}
                               className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-m3-error opacity-100 transition-opacity"
                             >
                               <Heart size={20} weight="fill" />
                             </button>
-                          </div>
+                          </motion.div>
                         ))}
                       </div>
                     </div>
@@ -443,17 +540,25 @@ export function AddFoodModal({
                     {recentFoods.length > 0 ? "Recentes" : "Comuns / Rápidos"}
                   </h4>
                   <div className="space-y-2">
-                    {(recentFoods.length > 0 ? recentFoods : COMMON_FOODS).map((food: any) => (
-                      <div key={food.fdcId} className="relative group">
-                        <button 
-                          onClick={() => setSelectedFood(food)}
+                    {(recentFoods.length > 0 ? recentFoods : COMMON_FOODS).map((food: any, i: number) => (
+                      <motion.div 
+                        initial={{ opacity: 0, y: 15 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: i * 0.04, type: 'spring', stiffness: 300, damping: 24 }}
+                        key={food.fdcId} 
+                        className="relative group"
+                      >
+                        <motion.button 
+                          whileHover={{ scale: 0.99 }}
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => handleSelectFood(food)}
                           className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                         >
                           <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                           <span className="text-xs font-medium text-m3-on-surface-variant">
-                            {getNutrientValue(food, 1008, 'energy')} kcal / 100g
+                            {getNutrientValue(food, 1008, 'energy')} kcal • C: {getNutrientValue(food, 1005, 'carbohydrate')} P: {getNutrientValue(food, 1003, 'protein')} G: {getNutrientValue(food, 1004, 'lipid')} / 100g
                           </span>
-                        </button>
+                        </motion.button>
                         <button
                           onClick={async (e) => { 
                             e.stopPropagation(); 
@@ -476,7 +581,7 @@ export function AddFoodModal({
                         >
                           <Heart size={20} />
                         </button>
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 </div>
@@ -495,11 +600,23 @@ export function AddFoodModal({
               </div>
             </div>
 
-            <div className="bg-m3-surface-container-low p-5 rounded-2xl mb-6 border border-m3-outline/10 shrink-0">
+            <div className="bg-m3-surface-container-low p-5 rounded-2xl mb-6 border border-m3-outline/10 shrink-0 space-y-4">
               <div className="flex justify-between items-end">
-                <div>
-                  <label className="text-sm font-bold text-m3-on-surface-variant mb-2 block">Quantidade</label>
-                  <div className="flex items-baseline gap-2">
+                <div className="flex-1">
+                  <div className="flex justify-between items-center mb-2">
+                    <label className="text-sm font-bold text-m3-on-surface-variant">Quantidade</label>
+                    {unit !== 'g' && unit !== 'ml' && (
+                      <motion.span 
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        key={unit + amount}
+                        className="text-xs font-bold text-m3-primary bg-m3-primary/10 px-2 py-0.5 rounded-full"
+                      >
+                        = {getWeightInGrams()}g
+                      </motion.span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
                     <input 
                       type="number"
                       value={amount}
@@ -507,10 +624,72 @@ export function AddFoodModal({
                       className="w-24 bg-transparent text-4xl font-bold text-m3-on-background outline-none p-0 border-none focus:ring-0"
                       autoFocus
                     />
-                    <span className="text-xl font-bold text-m3-on-surface-variant">g</span>
+                    <div className="relative">
+                      <motion.button 
+                        whileHover={{ scale: 1.02 }}
+                        whileTap={{ scale: 0.95 }}
+                        onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                        className="bg-m3-surface-container px-3 py-2 rounded-xl text-m3-on-background font-semibold flex items-center gap-1.5 outline-none select-none border border-m3-outline/10 hover:border-m3-primary/30 transition-all text-sm shrink-0"
+                      >
+                        <span className="capitalize">{UNITS.find(u => u.value === unit)?.label || unit}</span>
+                        <CaretDown size={14} className={`transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
+                      </motion.button>
+
+                      <AnimatePresence>
+                        {isDropdownOpen && (
+                          <>
+                            <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)} />
+                            <motion.div
+                              initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                              transition={{ duration: 0.15 }}
+                              className="absolute right-0 mt-2 w-48 bg-m3-surface-container-highest border border-m3-outline/20 rounded-2xl shadow-xl py-2 z-50 max-h-60 overflow-y-auto"
+                            >
+                              {UNITS.map(u => (
+                                <button
+                                  key={u.value}
+                                  onClick={() => {
+                                    setUnit(u.value);
+                                    setIsDropdownOpen(false);
+                                    // Pre-populate unit weight if not set
+                                    if (!unitWeightMap[u.value]) {
+                                      const defaultW = u.value === 'unidade' ? '100' : u.value === 'fatia' ? '30' : u.value === 'colher de sopa' ? '15' : u.value === 'xícara' ? '240' : '';
+                                      if (defaultW) {
+                                        setUnitWeightMap(prev => ({ ...prev, [u.value]: defaultW }));
+                                      }
+                                    }
+                                  }}
+                                  className={`w-full text-left px-4 py-2.5 text-sm font-semibold transition-colors capitalize ${
+                                    unit === u.value 
+                                      ? 'bg-m3-primary text-m3-on-primary' 
+                                      : 'text-m3-on-surface hover:bg-m3-surface-container-low'
+                                  }`}
+                                >
+                                  {u.label}
+                                </button>
+                              ))}
+                            </motion.div>
+                          </>
+                        )}
+                      </AnimatePresence>
+                    </div>
                   </div>
                 </div>
               </div>
+              
+              {unit !== 'g' && unit !== 'ml' && (
+                <div className="pt-3 border-t border-m3-outline/10 flex items-center justify-between">
+                  <label className="text-sm font-medium text-m3-on-surface-variant">Peso por {unit} (g)</label>
+                  <input 
+                    type="number" 
+                    placeholder={unit === 'unidade' ? '100' : unit === 'fatia' ? '30' : unit === 'colher de sopa' ? '15' : unit === 'xícara' ? '240' : '100'}
+                    value={unitWeightMap[unit] || ''}
+                    onChange={(e) => setUnitWeightMap(prev => ({...prev, [unit]: e.target.value}))}
+                    className="w-20 bg-m3-surface-container px-3 py-1.5 rounded-lg text-sm text-center outline-none focus:ring-1 focus:ring-m3-primary"
+                  />
+                </div>
+              )}
             </div>
 
             <button 

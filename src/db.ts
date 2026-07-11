@@ -13,12 +13,19 @@ export interface UserProfile {
   unitHeight?: 'cm' | 'in';
   foodLayout?: string[];
   foodWidgetSizes?: Record<string, 'small' | 'large'>;
+  homeLayout?: string[];
+  homeWidgetSizes?: Record<string, 'small' | 'large'>;
   customMeals?: string[];
   sex?: 'M' | 'F';
   age?: number;
   frequency?: number;
   autoCalculateWater?: boolean;
   customCupSize?: number;
+  goalProtein?: number;
+  goalCarbs?: number;
+  goalFat?: number;
+  targetWeight?: number;
+  goalFocusMinutes?: number;
 }
 
 export interface DietTemplate {
