@@ -48,11 +48,22 @@ body {
 }
 
 html, body, #root {
-  height: 100%;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   width: 100%;
   overflow: hidden;
+}
+
+/* Safe Area Utilities */
+.safe-area-bottom {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+.safe-area-mb {
+  margin-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+.safe-area-pt {
+  padding-top: calc(1rem + env(safe-area-inset-top));
 }
 
 /* Hide scrollbar for clean UI */

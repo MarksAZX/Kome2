@@ -430,7 +430,7 @@ export function Onboarding({
       </div>
 
       {/* Bottom Bar estilo Nativo Android (Em vez de botões gigantes na tela toda) */}
-      <div className="p-4 bg-m3-background border-t border-m3-surface-container shrink-0 z-20 flex items-center justify-between">
+      <div className="p-4 bg-m3-background border-t border-m3-surface-container shrink-0 z-20 flex items-center justify-between safe-area-bottom">
         <div className="flex gap-1.5 px-2">
           {[1, 2, 3, 4].map((s) => (
             <div

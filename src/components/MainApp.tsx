@@ -28,7 +28,7 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
   return (
     <div className="flex flex-col h-full bg-m3-background overflow-hidden relative">
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto pb-[100px] safe-area-bottom no-scrollbar relative">
+      <div className="flex-1 overflow-y-auto pb-[calc(80px+env(safe-area-inset-bottom))] no-scrollbar relative">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -46,8 +46,8 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
         </AnimatePresence>
       </div>
 
-      {/* Floating Glassmorphism Bottom Navigation */}
-      <div className="absolute bottom-4 left-4 right-4 h-[72px] bg-m3-surface-container/90 backdrop-blur-xl border border-m3-outline/20 rounded-2xl flex items-center justify-around px-2 z-50 shadow-[0_8px_32px_rgba(0,0,0,0.12)] safe-area-mb">
+      {/* Bottom Navigation */}
+      <div className="absolute bottom-0 left-0 right-0 bg-m3-surface-container/90 backdrop-blur-xl border-t border-m3-outline/20 flex items-center justify-around px-2 pt-2 safe-area-bottom z-50 shadow-[0_-8px_32px_rgba(0,0,0,0.12)]">
         <NavItem icon={<House size={24} weight={activeTab === 'home' ? 'fill' : 'regular'} />} label="Início" active={activeTab === 'home'} onClick={() => setActiveTab('home')} />
         <NavItem icon={<ForkKnife size={24} weight={activeTab === 'food' ? 'fill' : 'regular'} />} label="Dieta" active={activeTab === 'food'} onClick={() => setActiveTab('food')} />
         <NavItem icon={<ChartBar size={24} weight={activeTab === 'stats' ? 'fill' : 'regular'} />} label="Status" active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} />
@@ -73,7 +73,7 @@ function NavItem({ icon, label, active, onClick }: { icon: ReactNode, label: str
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.9 }}
       className={cn(
-        "flex flex-col items-center justify-center gap-1 w-[64px] h-full transition-colors relative",
+        "flex flex-col items-center justify-center gap-1 w-[64px] py-1 transition-colors relative",
         active ? "text-m3-on-secondary-container" : "text-m3-on-surface-variant hover:text-m3-on-surface"
       )}
     >

@@ -1,6 +1,7 @@
 import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner, CaretDown } from "@phosphor-icons/react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { db } from '../../db';
@@ -407,12 +408,12 @@ export function AddFoodModal({
     onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center sm:justify-center">
+  const modalContent = (
+    <div className="absolute inset-0 z-[100] flex items-end md:items-center md:justify-center pointer-events-auto">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative w-full sm:max-w-md mx-auto bg-m3-surface rounded-t-[32px] sm:rounded-2xl p-4 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-2xl p-4 shadow-2xl space-y-4 max-h-[85vh] flex flex-col z-10"
       >
         <div className="flex justify-between items-center shrink-0">
           <div>
@@ -589,7 +590,7 @@ export function AddFoodModal({
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col min-h-[300px]">
+          <div className="flex-1 flex flex-col min-h-[300px] overflow-y-auto no-scrollbar">
             <div className="flex items-center gap-3 mb-6 shrink-0">
               <button onClick={() => setSelectedFood(null)} className="p-2 -ml-2 rounded-full hover:bg-m3-surface-container text-m3-on-surface-variant">
                 <ArrowLeft size={20} weight="bold" />
@@ -709,4 +710,7 @@ export function AddFoodModal({
       </AnimatePresence>
     </div>
   );
+
+  const portalRoot = document.getElementById('portal-root');
+  return portalRoot ? createPortal(modalContent, portalRoot) : modalContent;
 }

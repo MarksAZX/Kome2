@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { CheckCircle, Circle, PencilSimple, Trash, DotsSixVertical, X, Calendar, Repeat } from '@phosphor-icons/react';
 import { db, TaskItem } from '../../db';
@@ -206,14 +207,15 @@ export function TaskList({ tasks, profileId, today }: { tasks: TaskItem[], profi
       )}
 
       {/* Edit Modal */}
-      <AnimatePresence>
-        {editingTask && (
-          <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEditingTask(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 20 }}
-              className="relative w-full max-w-md bg-m3-surface rounded-2xl p-5 shadow-2xl"
-            >
+      {document.getElementById('portal-root') && createPortal(
+        <AnimatePresence>
+          {editingTask && (
+            <div className="absolute inset-0 z-[100] flex items-end sm:items-center justify-center p-4 pointer-events-auto">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEditingTask(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0, y: 20 }}
+                className="relative w-full max-w-md bg-m3-surface rounded-2xl p-5 shadow-2xl z-10"
+              >
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold text-m3-on-background">Editar Tarefa</h3>
                 <button onClick={() => setEditingTask(null)} className="p-1.5 bg-m3-surface-container rounded-full text-m3-on-surface-variant">
@@ -264,17 +266,20 @@ export function TaskList({ tasks, profileId, today }: { tasks: TaskItem[], profi
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.getElementById('portal-root')!
+      )}
 
       {/* Delete Confirmation Modal */}
-      <AnimatePresence>
-        {deletingId && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDeletingId(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
-              className="relative w-full max-w-sm bg-m3-surface rounded-2xl p-5 shadow-2xl text-center"
-            >
+      {document.getElementById('portal-root') && createPortal(
+        <AnimatePresence>
+          {deletingId && (
+            <div className="absolute inset-0 z-[100] flex items-center justify-center p-4 pointer-events-auto">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDeletingId(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+                className="relative w-full max-w-sm bg-m3-surface rounded-2xl p-5 shadow-2xl text-center z-10"
+              >
               <div className="w-16 h-16 bg-m3-error/10 text-m3-error rounded-full flex items-center justify-center mx-auto mb-4">
                 <Trash size={32} weight="fill" />
               </div>
@@ -298,7 +303,9 @@ export function TaskList({ tasks, profileId, today }: { tasks: TaskItem[], profi
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.getElementById('portal-root')!
+      )}
     </div>
   );
 }

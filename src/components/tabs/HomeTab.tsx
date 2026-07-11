@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, UserProfile, TaskItem } from '../../db';
@@ -118,7 +119,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
 
   const WidgetCalories = () => (
     <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.01] active:scale-[0.99] p-4 relative overflow-hidden shadow-sm flex flex-col justify-between h-32 border border-m3-outline/5">
-      <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase flex items-center gap-1.5">
+      <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase flex items-center gap-1.5 truncate min-w-0">
         <Fire size={14} className="text-orange-400" weight="fill" /> Calorias
       </h2>
       <div className="mt-auto mb-2">
@@ -144,7 +145,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
         <ListChecks size={60} />
       </div>
       <div className="relative z-10 flex flex-col h-full justify-between">
-        <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase flex items-center gap-1.5">
+        <h2 className="text-m3-on-surface-variant font-medium text-[11px] tracking-wider uppercase flex items-center gap-1.5 truncate min-w-0">
           <ListChecks size={14} className="text-m3-primary" weight="fill" /> Tarefas
         </h2>
         <div className="mt-auto mb-2">
@@ -300,15 +301,16 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
       )}
 
       {/* Layout Edit Modal */}
-      <AnimatePresence>
-        {isLayoutEditOpen && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl"
-            >
+      {document.getElementById('portal-root') && createPortal(
+        <AnimatePresence>
+          {isLayoutEditOpen && (
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 pointer-events-auto">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl"
+              >
               <h3 className="text-xl font-bold mb-1 text-m3-on-surface">Organizar Painel</h3>
               <p className="text-xs text-m3-on-surface-variant mb-4">Reordene, mude o tamanho ou oculte os cards do topo.</p>
               
@@ -417,7 +419,9 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.getElementById('portal-root')!
+      )}
 
       {/* Tasks List */}
       <div className="pt-1">
@@ -426,14 +430,15 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
       </div>
 
       {/* Add Modal */}
-      <AnimatePresence>
-        {isAddOpen && (
-          <div className="fixed inset-0 z-[100] flex items-end">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsAddOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div
-              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="relative w-full max-w-lg mx-auto bg-m3-surface rounded-t-[28px] p-5 shadow-2xl"
-            >
+      {document.getElementById('portal-root') && createPortal(
+        <AnimatePresence>
+          {isAddOpen && (
+            <div className="absolute inset-0 z-[100] flex items-end pointer-events-auto">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsAddOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+              <motion.div
+                initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                className="relative w-full max-w-lg mx-auto bg-m3-surface rounded-t-[28px] p-5 shadow-2xl z-10"
+              >
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold text-m3-on-background">Nova Tarefa</h3>
                 <button onClick={() => setIsAddOpen(false)} className="p-1.5 bg-m3-surface-container rounded-full text-m3-on-surface-variant">
@@ -477,17 +482,22 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.getElementById('portal-root')!
+      )}
 
-      {/* FAB - Placed slightly higher to avoid new bottom nav */}
-      <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.9 }}
-        onClick={() => setIsAddOpen(true)}
-        className="fixed bottom-[104px] right-4 h-14 w-14 bg-m3-primary-container text-m3-on-primary-container rounded-[16px] flex items-center justify-center shadow-lg shadow-m3-primary-container/20 z-40"
-      >
-        <Plus size={28} weight="bold" />
-      </motion.button>
+      {/* FAB - Rendered into portal to avoid transform clipping bugs */}
+      {document.getElementById('portal-root') && createPortal(
+        <motion.button
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.9 }}
+          onClick={() => setIsAddOpen(true)}
+          className="absolute bottom-[calc(90px+env(safe-area-inset-bottom))] right-4 h-14 w-14 bg-m3-primary-container text-m3-on-primary-container rounded-[16px] flex items-center justify-center shadow-lg shadow-m3-primary-container/20 z-40 pointer-events-auto"
+        >
+          <Plus size={28} weight="bold" />
+        </motion.button>,
+        document.getElementById('portal-root')!
+      )}
     </div>
   );
 }

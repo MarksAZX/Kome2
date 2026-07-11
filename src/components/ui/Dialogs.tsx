@@ -1,12 +1,13 @@
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from '@phosphor-icons/react';
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 export function ConfirmDialog({ isOpen, title, message, onConfirm, onCancel, confirmText = "Confirmar", cancelText = "Cancelar", isDestructive = false }: any) {
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+        <div className="absolute inset-0 z-[200] flex items-center justify-center p-4 pointer-events-auto">
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onCancel} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
@@ -27,6 +28,9 @@ export function ConfirmDialog({ isOpen, title, message, onConfirm, onCancel, con
       )}
     </AnimatePresence>
   );
+  
+  const portalRoot = document.getElementById('portal-root');
+  return portalRoot ? createPortal(content, portalRoot) : content;
 }
 
 export function PromptDialog({ isOpen, title, message, initialValue, onConfirm, onCancel, placeholder = "" }: any) {
@@ -36,10 +40,10 @@ export function PromptDialog({ isOpen, title, message, initialValue, onConfirm, 
     if (isOpen) setValue(initialValue || '');
   }, [isOpen, initialValue]);
 
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+        <div className="absolute inset-0 z-[200] flex items-center justify-center p-4 pointer-events-auto">
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onCancel} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
@@ -68,4 +72,7 @@ export function PromptDialog({ isOpen, title, message, initialValue, onConfirm, 
       )}
     </AnimatePresence>
   );
+  
+  const portalRoot = document.getElementById('portal-root');
+  return portalRoot ? createPortal(content, portalRoot) : content;
 }

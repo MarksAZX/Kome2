@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence, LayoutGroup } from "motion/react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, UserProfile } from "../../db";
@@ -727,26 +728,28 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
 
       {/* Add Food Modal (USDA) */}
       <AnimatePresence>
-        {activeMeal && profile.id && (
+        {(activeMeal || editingFood) && profile.id && (
           <AddFoodModal
             profileId={profile.id}
-            mealName={activeMeal}
-            onClose={() => setActiveMeal(null)}
-            onAdded={() => setActiveMeal(null)}
+            mealName={activeMeal || editingFood?.mealName}
+            onClose={() => { setActiveMeal(null); setEditingFood(null); }}
+            onAdded={() => { setActiveMeal(null); setEditingFood(null); }}
+            editFood={editingFood}
           />
         )}
       </AnimatePresence>
 
       {/* Layout Edit Modal */}
-      <AnimatePresence>
-        {isLayoutEditOpen && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl"
-            >
+      {document.getElementById('portal-root') && createPortal(
+        <AnimatePresence>
+          {isLayoutEditOpen && (
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 pointer-events-auto">
+              <motion.div
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.95, opacity: 0 }}
+                className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl z-10"
+              >
               <h3 className="text-xl font-bold mb-1 text-m3-on-surface">Organizar Painel</h3>
               <p className="text-xs text-m3-on-surface-variant mb-4">Reordene, mude o tamanho ou oculte os cards do topo.</p>
               
@@ -853,7 +856,9 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+        </AnimatePresence>,
+        document.getElementById('portal-root')!
+      )}
 
       <ConfirmDialog 
         isOpen={confirmDialog.isOpen} 
