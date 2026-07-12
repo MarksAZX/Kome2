@@ -1,3 +1,4 @@
+import { getTodayStr } from "../lib/date";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { db } from "../db";
@@ -47,23 +48,13 @@ export function Onboarding({
   useEffect(() => {
     const { weight, height, age, sex, frequency, goal } = form;
     if (weight && height && age) {
-      // 1. Calorias (Mifflin-St Jeor)
-      let bmr = 10 * weight + 6.25 * height - 5 * age;
-      bmr += sex === "M" ? 5 : -161;
-
-      let multiplier = 1.2;
-      if (frequency >= 1 && frequency <= 3) multiplier = 1.375;
-      else if (frequency >= 4 && frequency <= 5) multiplier = 1.55;
-      else if (frequency >= 6) multiplier = 1.725;
-
-      let calcCalories = Math.round(bmr * multiplier);
+      let bmr = calculateBMR(weight, height, age, sex);
+      let calcCalories = calculateTDEE(bmr, frequency);
+      
       if (goal === "lose") calcCalories -= 500;
       if (goal === "gain") calcCalories += 500;
 
-      // 5. Água (35ml por kg + ajustes)
-      let calcWater = Math.round(weight * 35);
-      if (sex === "M") calcWater += 300; // Ajuste leve para homens
-      calcWater += frequency * 100; // 100ml extras por dia de treino semanal
+      let calcWater = calculateWater(weight, sex, frequency);
 
       updateForm({ calories: calcCalories, water: calcWater });
     }
@@ -83,7 +74,7 @@ export function Onboarding({
       autoCalculateWater: true,
     });
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = getTodayStr();
     await db.tasks.add({
       profileId: id as number,
       title: "Explorar o Kome",

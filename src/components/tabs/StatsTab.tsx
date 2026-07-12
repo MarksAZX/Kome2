@@ -1,3 +1,4 @@
+import { getTodayStr } from "../../lib/date";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, UserProfile } from "../../db";
 import { 
@@ -35,10 +36,10 @@ import { motion, AnimatePresence } from "motion/react";
 
 export function StatsTab({ profile }: { profile: UserProfile }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [chartType, setChartType] = useState<"calories" | "water" | "focus">("calories");
+  const [chartType, setChartType] = useState<"calories" | "water" | "focus" | "weight">("calories");
   const [chartDays, setChartDays] = useState<7 | 15 | 30>(7);
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = getTodayStr();
   const foods = useLiveQuery(
     () => db.foods.where("profileId").equals(profile.id!).toArray(),
     [profile.id],
@@ -50,6 +51,10 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   const tasks = useLiveQuery(
     () => db.tasks.where("profileId").equals(profile.id!).toArray(),
     [profile.id],
+  );
+  const measurementLogs = useLiveQuery(
+    () => db.measurementLogs.where("profileId").equals(profile.id!).reverse().sortBy("timestamp"),
+    [profile.id]
   );
 
   const todayFoods = foods?.filter((f) => f.dateStr === todayStr) || [];
@@ -119,24 +124,28 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   if (uniqueDates.length > 0) {
     const yesterdayDate = new Date();
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterdayStr = yesterdayDate.toISOString().split("T")[0];
+    const yesterdayStr = getTodayStr(yesterdayDate);
 
     let tempDate = new Date();
     if (uniqueDates.includes(todayStr)) {
-      while (uniqueDates.includes(tempDate.toISOString().split("T")[0])) {
+      while (uniqueDates.includes(getTodayStr(tempDate))) {
         currentStreak++;
         tempDate.setDate(tempDate.getDate() - 1);
       }
     } else if (uniqueDates.includes(yesterdayStr)) {
       tempDate = new Date(yesterdayDate);
-      while (uniqueDates.includes(tempDate.toISOString().split("T")[0])) {
+      while (uniqueDates.includes(getTodayStr(tempDate))) {
         currentStreak++;
         tempDate.setDate(tempDate.getDate() - 1);
       }
     }
   }
 
-    const sessions = useLiveQuery(() => 
+    const weightLogs = useLiveQuery(() => 
+    db.weightLogs.where('profileId').equals(profile.id!).toArray()
+  );
+
+  const sessions = useLiveQuery(() => 
     db.sessions.where('profileId').equals(profile.id!).toArray()
   );
 
@@ -150,7 +159,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
     for (let i = chartDays - 1; i >= 0; i--) {
       const d = new Date();
       d.setDate(now.getDate() - i);
-      const dateStr = d.toISOString().split("T")[0];
+      const dateStr = getTodayStr(d);
       const shortLabel = d.toLocaleDateString("pt-BR", { day: "numeric" });
       
       let val = 0;
@@ -163,6 +172,9 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       } else if (chartType === "focus") {
         const daySessions = sessions?.filter(s => s.dateStr === dateStr) || [];
         val = daySessions.reduce((acc, s) => acc + s.durationMinutes, 0);
+      } else if (chartType === "weight") {
+        const dayWeight = weightLogs?.filter(w => w.dateStr === dateStr) || [];
+        val = dayWeight.length > 0 ? dayWeight[dayWeight.length - 1].weight : 0;
       }
 
       dataList.push({
@@ -429,7 +441,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
               currentMonth.getMonth(),
               day,
             );
-            const dateStr = dateObj.toISOString().split("T")[0];
+            const dateStr = getTodayStr(dateObj);
             const hasActivity = uniqueDates.includes(dateStr);
             const isToday = dateStr === todayStr;
 
@@ -475,27 +487,34 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
           </div>
 
           {/* Metric Selector Tabs */}
-          <div className="grid grid-cols-3 gap-1 bg-m3-surface-container-low p-1 rounded-xl border border-m3-outline/5 text-xs font-bold">
+          <div className="grid grid-cols-4 gap-1 bg-m3-surface-container-low p-1 rounded-xl border border-m3-outline/5 text-[10px] font-bold">
             <button
               onClick={() => setChartType("calories")}
-              className={`py-2 px-1 rounded-lg transition-all flex items-center justify-center gap-1.5 ${chartType === "calories" ? 'bg-orange-500/10 text-orange-500 border border-orange-500/20' : 'text-m3-on-surface-variant'}`}
+              className={`py-2 px-0 rounded-lg transition-all flex items-center justify-center gap-1 ${chartType === "calories" ? 'bg-orange-500/10 text-orange-500 border border-orange-500/20' : 'text-m3-on-surface-variant'}`}
             >
               <Target size={14} />
-              Calorias
+              Cal
             </button>
             <button
               onClick={() => setChartType("water")}
-              className={`py-2 px-1 rounded-lg transition-all flex items-center justify-center gap-1.5 ${chartType === "water" ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'text-m3-on-surface-variant'}`}
+              className={`py-2 px-0 rounded-lg transition-all flex items-center justify-center gap-1 ${chartType === "water" ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'text-m3-on-surface-variant'}`}
             >
               <Drop size={14} />
               Água
             </button>
             <button
               onClick={() => setChartType("focus")}
-              className={`py-2 px-1 rounded-lg transition-all flex items-center justify-center gap-1.5 ${chartType === "focus" ? 'bg-purple-500/10 text-purple-500 border border-purple-500/20' : 'text-m3-on-surface-variant'}`}
+              className={`py-2 px-0 rounded-lg transition-all flex items-center justify-center gap-1 ${chartType === "focus" ? 'bg-purple-500/10 text-purple-500 border border-purple-500/20' : 'text-m3-on-surface-variant'}`}
             >
               <Clock size={14} />
               Foco
+            </button>
+            <button
+              onClick={() => setChartType("weight")}
+              className={`py-2 px-0 rounded-lg transition-all flex items-center justify-center gap-1 ${chartType === "weight" ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' : 'text-m3-on-surface-variant'}`}
+            >
+              <TrendUp size={14} />
+              Peso
             </button>
           </div>
         </div>
@@ -507,12 +526,12 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop 
                     offset="5%" 
-                    stopColor={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : "#a855f7"} 
+                    stopColor={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : chartType === "weight" ? "#10b981" : "#a855f7"} 
                     stopOpacity={0.35} 
                   />
                   <stop 
                     offset="95%" 
-                    stopColor={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : "#a855f7"} 
+                    stopColor={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : chartType === "weight" ? "#10b981" : "#a855f7"} 
                     stopOpacity={0} 
                   />
                 </linearGradient>
@@ -530,16 +549,17 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 tickLine={false}
                 axisLine={false}
                 hide
+                domain={chartType === "weight" ? ['dataMin - 5', 'dataMax + 5'] : [0, 'dataMax']}
               />
               <Tooltip
                 content={({ active, payload }) => {
                   if (active && payload && payload.length) {
                     const data = payload[0].payload;
-                    const unit = chartType === "calories" ? " kcal" : chartType === "water" ? " ml" : " min";
+                    const unit = chartType === "calories" ? " kcal" : chartType === "water" ? " ml" : chartType === "weight" ? " kg" : " min";
                     return (
                       <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-xl p-2.5 shadow-md text-xs font-bold">
                         <p className="text-m3-on-surface-variant mb-0.5">{data.dateFull}</p>
-                        <p className={`text-sm ${chartType === "calories" ? 'text-orange-400' : chartType === "water" ? 'text-blue-400' : 'text-purple-400'}`}>
+                        <p className={`text-sm ${chartType === "calories" ? 'text-orange-400' : chartType === "water" ? 'text-blue-400' : chartType === "weight" ? 'text-emerald-400' : 'text-purple-400'}`}>
                           {payload[0].value}{unit}
                         </p>
                       </div>
@@ -551,7 +571,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
               <Area
                 type="monotone"
                 dataKey="value"
-                stroke={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : "#a855f7"}
+                stroke={chartType === "calories" ? "#f97316" : chartType === "water" ? "#3b82f6" : chartType === "weight" ? "#10b981" : "#a855f7"}
                 strokeWidth={3}
                 fillOpacity={1}
                 fill="url(#chartGradient)"
@@ -593,6 +613,9 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
           </div>
         </div>
       )}
+
+      {/* Measurements Widget */}
+      <WidgetMeasurements profileId={profile.id!} logs={measurementLogs || []} />
 
       {/* Profile Info */}
       <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 space-y-3 shadow-sm border border-m3-outline/10">
@@ -639,6 +662,112 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
             {profile.height} {profile.unitHeight || "cm"}
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function WidgetMeasurements({ profileId, logs }: { profileId: number, logs: any[] }) {
+  const [isLogging, setIsLogging] = useState(false);
+  const [waist, setWaist] = useState('');
+  const [chest, setChest] = useState('');
+  const [arm, setArm] = useState('');
+  const [thigh, setThigh] = useState('');
+  const [photoBase64, setPhotoBase64] = useState('');
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoBase64(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!waist && !chest && !arm && !thigh && !photoBase64) return;
+    const dateStr = getTodayStr();
+    await db.measurementLogs.add({
+      profileId,
+      dateStr,
+      timestamp: Date.now(),
+      waist: waist ? Number(waist) : undefined,
+      chest: chest ? Number(chest) : undefined,
+      arm: arm ? Number(arm) : undefined,
+      thigh: thigh ? Number(thigh) : undefined,
+      photoBase64: photoBase64 || undefined
+    });
+    setWaist('');
+    setChest('');
+    setArm('');
+    setThigh('');
+    setPhotoBase64('');
+    setIsLogging(false);
+  };
+
+  return (
+    <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 relative overflow-hidden">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2 bg-m3-secondary-container text-m3-on-secondary-container rounded-lg">
+            <ArrowsOut size={20} weight="fill" />
+          </div>
+          <span className="font-medium text-base text-m3-on-surface">
+            Medidas (cm)
+          </span>
+        </div>
+        <button
+          onClick={() => setIsLogging(!isLogging)}
+          className="text-xs font-bold text-m3-primary bg-m3-primary/10 px-3 py-1 rounded-full hover:bg-m3-primary/20 transition-colors"
+        >
+          {isLogging ? "Cancelar" : "Registrar"}
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {isLogging && (
+          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+            <div className="grid grid-cols-2 gap-3 mb-4 mt-2">
+              <input type="number" value={waist} onChange={e => setWaist(e.target.value)} placeholder="Cintura" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
+              <input type="number" value={chest} onChange={e => setChest(e.target.value)} placeholder="Peito" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
+              <input type="number" value={arm} onChange={e => setArm(e.target.value)} placeholder="Braço" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
+              <input type="number" value={thigh} onChange={e => setThigh(e.target.value)} placeholder="Coxa" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
+              <div className="col-span-2 space-y-1">
+                <label className="text-xs font-bold text-m3-on-surface-variant px-1">Foto de Progresso</label>
+                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="w-full bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none text-sm file:mr-4 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-m3-primary/10 file:text-m3-primary hover:file:bg-m3-primary/20" />
+                {photoBase64 && (
+                  <img src={photoBase64} alt="Preview" className="h-24 w-auto rounded-lg object-cover mt-2 mx-auto" />
+                )}
+              </div>
+              <button onClick={handleSave} className="col-span-2 py-3 bg-m3-primary text-m3-on-primary font-bold rounded-xl mt-2">Salvar Medidas</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2">
+        {logs.length === 0 ? (
+          <p className="text-sm text-m3-on-surface-variant w-full text-center py-4">Nenhuma medida registrada.</p>
+        ) : (
+          logs.map((log) => (
+            <div key={log.id} className="min-w-[140px] shrink-0 bg-m3-surface-container-low rounded-xl p-3 border border-m3-outline/5 relative overflow-hidden flex flex-col justify-between">
+              <div>
+                <p className="text-xs font-bold text-m3-on-surface-variant mb-2">{log.dateStr.replace(/-/g, '/')}</p>
+                {log.waist && <p className="text-sm"><span className="opacity-70">Cintura:</span> <b>{log.waist}</b></p>}
+                {log.chest && <p className="text-sm"><span className="opacity-70">Peito:</span> <b>{log.chest}</b></p>}
+                {log.arm && <p className="text-sm"><span className="opacity-70">Braço:</span> <b>{log.arm}</b></p>}
+                {log.thigh && <p className="text-sm"><span className="opacity-70">Coxa:</span> <b>{log.thigh}</b></p>}
+              </div>
+              {log.photoBase64 && (
+                <div className="mt-3 w-full h-16 rounded bg-m3-surface-container-highest overflow-hidden">
+                  <img src={log.photoBase64} alt="Progresso" className="w-full h-full object-cover" />
+                </div>
+              )}
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

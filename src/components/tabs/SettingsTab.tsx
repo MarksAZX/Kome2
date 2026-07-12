@@ -1,3 +1,4 @@
+import { getTodayStr } from "../../lib/date";
 import { SignOut, User, Timer, ImageSquare, FloppyDisk, CaretRight, Alien, Cat, Dog, Robot, Smiley, Ghost, Star, Flower, Fire, UploadSimple, X, ArrowLeft } from "@phosphor-icons/react";
 import { exportDB, importInto } from "dexie-export-import";
 import { useState } from 'react';
@@ -51,6 +52,31 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [targetWeight, setTargetWeight] = useState(profile.targetWeight?.toString() || '');
   const [goalFocusMinutes, setGoalFocusMinutes] = useState(profile.goalFocusMinutes?.toString() || '25');
 
+  const [goalCaloriesRest, setGoalCaloriesRest] = useState(profile.goalCaloriesRest?.toString() || '');
+  const [goalProteinRest, setGoalProteinRest] = useState(profile.goalProteinRest?.toString() || '');
+  const [goalCarbsRest, setGoalCarbsRest] = useState(profile.goalCarbsRest?.toString() || '');
+  const [goalFatRest, setGoalFatRest] = useState(profile.goalFatRest?.toString() || '');
+
+  const [notificationsEnabled, setNotificationsEnabled] = useState(profile.notificationsEnabled || false);
+
+  const handleToggleNotifications = async () => {
+    if (!notificationsEnabled) {
+      const { requestNotificationPermission, scheduleWaterReminder, scheduleEveningReview } = await import('../../lib/notifications');
+      const granted = await requestNotificationPermission();
+      if (granted) {
+        setNotificationsEnabled(true);
+        await scheduleWaterReminder();
+        await scheduleEveningReview();
+      } else {
+        alert('Permissão de notificação negada.');
+      }
+    } else {
+      setNotificationsEnabled(false);
+      const { cancelAllNotifications } = await import('../../lib/notifications');
+      await cancelAllNotifications();
+    }
+  };
+
   const handleSave = async () => {
     if (!profile.id) return;
     
@@ -81,8 +107,13 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         goalProtein: goalProtein ? Number(goalProtein) : undefined,
         goalCarbs: goalCarbs ? Number(goalCarbs) : undefined,
         goalFat: goalFat ? Number(goalFat) : undefined,
+        goalCaloriesRest: goalCaloriesRest ? Number(goalCaloriesRest) : undefined,
+        goalProteinRest: goalProteinRest ? Number(goalProteinRest) : undefined,
+        goalCarbsRest: goalCarbsRest ? Number(goalCarbsRest) : undefined,
+        goalFatRest: goalFatRest ? Number(goalFatRest) : undefined,
         targetWeight: targetWeight ? Number(targetWeight) : undefined,
-        goalFocusMinutes: goalFocusMinutes ? Number(goalFocusMinutes) : undefined
+        goalFocusMinutes: goalFocusMinutes ? Number(goalFocusMinutes) : undefined,
+        notificationsEnabled
       });
       setIsEditing(false);
       setIsSaved(true);
@@ -186,7 +217,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Sexo</label>
-                <select value={sex} onChange={e => setSex(e.target.value)} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary">
+                <select value={sex} onChange={e => setSex(e.target.value as "M" | "F")} className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary">
                   <option value="M">Masc</option>
                   <option value="F">Fem</option>
                 </select>
@@ -253,16 +284,40 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta Proteína (g)</label>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Proteína Treino (g)</label>
                   <input type="number" value={goalProtein} onChange={e => setGoalProtein(e.target.value)} placeholder="Auto" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta Carbos (g)</label>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Carbos Treino (g)</label>
                   <input type="number" value={goalCarbs} onChange={e => setGoalCarbs(e.target.value)} placeholder="Auto" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Meta Gordura (g)</label>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Gordura Treino (g)</label>
                   <input type="number" value={goalFat} onChange={e => setGoalFat(e.target.value)} placeholder="Auto" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+              </div>
+
+              <h4 className="text-sm font-bold text-m3-on-background mt-4">Ciclo de Carboidratos (Dias de Descanso)</h4>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Calorias (Descanso)</label>
+                  <input type="number" value={goalCaloriesRest} onChange={e => setGoalCaloriesRest(e.target.value)} placeholder="Igual ao Treino" className="w-full bg-m3-surface-container-low rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Proteína Descanso</label>
+                  <input type="number" value={goalProteinRest} onChange={e => setGoalProteinRest(e.target.value)} placeholder="Igual Treino" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Carbos Descanso</label>
+                  <input type="number" value={goalCarbsRest} onChange={e => setGoalCarbsRest(e.target.value)} placeholder="Igual Treino" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block">Gordura Descanso</label>
+                  <input type="number" value={goalFatRest} onChange={e => setGoalFatRest(e.target.value)} placeholder="Igual Treino" className="w-full bg-m3-surface-container-low rounded-xl px-3 py-3 outline-none focus:ring-2 focus:ring-m3-primary text-sm" />
                 </div>
               </div>
             </div>
@@ -270,7 +325,22 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         )}
       </div>
 
-            <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/10">
+            <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-m3-on-background mb-1">Notificações</h2>
+            <p className="text-sm text-m3-on-surface-variant">Lembretes de água e resumo diário.</p>
+          </div>
+          <button 
+            onClick={handleToggleNotifications}
+            className={`w-14 h-8 rounded-full p-1 transition-colors flex items-center shadow-inner ${notificationsEnabled ? 'bg-m3-primary' : 'bg-m3-surface-container-highest'}`}
+          >
+            <div className={`w-6 h-6 rounded-full bg-m3-on-primary transition-transform shadow-sm flex items-center justify-center ${notificationsEnabled ? 'translate-x-6' : 'translate-x-0'}`} />
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/10">
         <h2 className="text-xl font-bold text-m3-on-background mb-4">Dados e Backup</h2>
         <p className="text-sm text-m3-on-surface-variant mb-6">Mantenha seus dados seguros exportando um backup completo. Você pode importar este arquivo mais tarde para restaurar seu progresso.</p>
         
@@ -282,7 +352,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `kome_full_backup_${new Date().toISOString().split('T')[0]}.json`;
+                a.download = `kome_full_backup_${getTodayStr()}.json`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -319,20 +389,20 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
 
                   await db.transaction('rw', db.foods, db.waterLogs, db.tasks, db.sessions, db.templates, async () => {
                     // Helper to prevent duplicates (rudimentary matching by properties)
-                    const dedup = async (table, items, matchFn) => {
+                    const dedup = async (table: any, items: any[], matchFn: (a: any, b: any) => boolean) => {
                       if (!items) return;
                       const existing = await table.where('profileId').equals(profile.id).toArray();
-                      const toAdd = items.filter(item => {
-                        return !existing.some(ex => matchFn(item, ex));
+                      const toAdd = items.filter((item: any) => {
+                        return !existing.some((ex: any) => matchFn(item, ex));
                       });
-                      await table.bulkAdd(toAdd.map(f => ({...f, id: undefined, profileId: profile.id})));
+                      await table.bulkAdd(toAdd.map((f: any) => ({...f, id: undefined, profileId: profile.id})));
                     };
 
-                    await dedup(db.foods, data.foods, (a, b) => a.name === b.name && a.dateStr === b.dateStr && a.calories === b.calories);
-                    await dedup(db.waterLogs, data.waterLogs, (a, b) => a.amount === b.amount && a.dateStr === b.dateStr);
-                    await dedup(db.tasks, data.tasks, (a, b) => a.title === b.title && a.dateStr === b.dateStr);
-                    await dedup(db.sessions, data.sessions, (a, b) => a.startTime === b.startTime);
-                    await dedup(db.templates, data.templates, (a, b) => a.name === b.name);
+                    await dedup(db.foods, data.foods, (a: any, b: any) => a.name === b.name && a.dateStr === b.dateStr && a.calories === b.calories);
+                    await dedup(db.waterLogs, data.waterLogs, (a: any, b: any) => a.amount === b.amount && a.dateStr === b.dateStr);
+                    await dedup(db.tasks, data.tasks, (a: any, b: any) => a.title === b.title && a.dateStr === b.dateStr);
+                    await dedup(db.sessions, data.sessions, (a: any, b: any) => a.startTime === b.startTime);
+                    await dedup(db.templates, data.templates, (a: any, b: any) => a.name === b.name);
                   });
                   alert('Backup importado com sucesso!');
                 } catch (err) {

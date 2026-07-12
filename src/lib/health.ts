@@ -49,10 +49,7 @@ export function calculateDailyPoints(foods: any[], tasks: any[], waterLogs: any[
   if (tasks) {
     tasks.forEach(t => {
       if (t.completed) {
-        const title = t.title.toLowerCase();
-        if (title.includes('treino') || title.includes('exercício') || title.includes('corrida') || 
-            title.includes('academia') || title.includes('caminhada') || title.includes('musculação') ||
-            title.includes('yoga') || title.includes('pilates')) {
+        if (t.category === 'fitness') {
           points += 3;
         } else {
           points += 1;

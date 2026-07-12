@@ -24,8 +24,50 @@ export interface UserProfile {
   goalProtein?: number;
   goalCarbs?: number;
   goalFat?: number;
+  goalCaloriesRest?: number;
+  goalProteinRest?: number;
+  goalCarbsRest?: number;
+  goalFatRest?: number;
   targetWeight?: number;
   goalFocusMinutes?: number;
+  notificationsEnabled?: boolean;
+}
+
+export interface WeightLog {
+  id?: number;
+  profileId: number;
+  weight: number;
+  timestamp: number;
+  dateStr: string;
+}
+
+export interface MeasurementLog {
+  id?: number;
+  profileId: number;
+  dateStr: string;
+  waist?: number;
+  arm?: number;
+  chest?: number;
+  thigh?: number;
+  photoBase64?: string;
+  timestamp: number;
+}
+
+export interface ExerciseLog {
+  id?: number;
+  profileId: number;
+  dateStr: string;
+  exerciseName: string;
+  sets: { weight: number; reps: number; rir?: number }[];
+  timestamp: number;
+}
+
+export interface DailyStatus {
+  id?: number;
+  dateStr: string; // Primary key basically, combined with profileId or just id
+  profileId: number;
+  isTrainingDay: boolean;
+  timestamp?: number;
 }
 
 export interface DietTemplate {
@@ -101,6 +143,10 @@ export interface FoodCache {
 
 export class KomeDatabase extends Dexie {
   foodCache!: Table<FoodCache>;
+  weightLogs!: Table<WeightLog>;
+  measurementLogs!: Table<MeasurementLog>;
+  exerciseLogs!: Table<ExerciseLog>;
+  dailyStatus!: Table<DailyStatus>;
 
   profiles!: Table<UserProfile>;
   foods!: Table<FoodLog>;
@@ -123,10 +169,19 @@ export class KomeDatabase extends Dexie {
     this.version(3).stores({
       waterLogs: '++id, profileId, dateStr, timestamp'
     });
-    this.version(5).stores({ foodCache: 'fdcId, searchTerms, lastUsed' });
-    this.version(6).stores({ foodCache: 'fdcId, searchTerms, lastUsed, isFavorite' });
     this.version(4).stores({
       templates: '++id, profileId'
+    });
+    this.version(5).stores({ foodCache: 'fdcId, searchTerms, lastUsed' });
+    this.version(6).stores({ foodCache: 'fdcId, searchTerms, lastUsed, isFavorite' });
+    this.version(7).stores({
+      weightLogs: '++id, profileId, dateStr, timestamp',
+      measurementLogs: '++id, profileId, dateStr',
+      exerciseLogs: '++id, profileId, dateStr, exerciseName',
+      dailyStatus: 'dateStr, profileId'
+    });
+    this.version(8).stores({
+      dailyStatus: '++id, dateStr, profileId'
     });
   }
 }

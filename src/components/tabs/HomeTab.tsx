@@ -25,7 +25,9 @@ import {
 } from '@phosphor-icons/react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { calculateBMI, AVATAR_ICONS } from '../../lib/utils';
+import { AVATAR_ICONS } from '../../lib/utils';
+import { calculateBMI } from '../../lib/health';
+import { useDailyGoals } from '../../hooks/useDailyGoals';
 import { TaskList } from './TaskList';
 
 const DEFAULT_HOME_LAYOUT = ["calories", "tasks", "bmi", "weight", "focus", "protein"];
@@ -33,10 +35,11 @@ const DEFAULT_HOME_LAYOUT = ["calories", "tasks", "bmi", "weight", "focus", "pro
 export function HomeTab({ profile }: { profile: UserProfile }) {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskCategory, setNewTaskCategory] = useState<'fitness' | 'work' | 'personal'>('personal');
   const [newTaskRecurrence, setNewTaskRecurrence] = useState<'none' | 'daily' | 'custom'>('none');
   const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
   
-  const today = new Date().toISOString().split('T')[0];
+  const { isTrainingDay, currentGoalCalories, currentGoalProtein, today } = useDailyGoals(profile);
   const allTasks = useLiveQuery(() => db.tasks.where('profileId').equals(profile.id!).toArray(), [profile.id]);
   
   // Filter tasks that belong to today (either created today or recurring)
@@ -44,20 +47,22 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
 
   const todayFoods = useLiveQuery(() => db.foods.where({ profileId: profile.id!, dateStr: today }).toArray(), [profile.id]);
   const sessions = useLiveQuery(() => db.sessions.where({ profileId: profile.id!, dateStr: today }).toArray(), [profile.id]);
-
+  const weightLogs = useLiveQuery(() => db.weightLogs.where('profileId').equals(profile.id!).toArray(), [profile.id]);
+  
   const handleAdd = async () => {
     if (!newTaskTitle.trim() || !profile.id) return;
     await db.tasks.add({
       profileId: profile.id,
       title: newTaskTitle,
       completed: false,
-      category: 'personal',
+      category: newTaskCategory,
       timestamp: Date.now(),
       dateStr: today,
       recurrence: newTaskRecurrence,
       order: tasks.length
     });
     setNewTaskTitle('');
+    setNewTaskCategory('personal');
     setNewTaskRecurrence('none');
     setIsAddOpen(false);
   };
@@ -66,17 +71,18 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
   const progressTasks = tasks?.length ? (completedCount / tasks.length) * 100 : 0;
   
   const todayCalories = todayFoods?.reduce((acc, f) => acc + f.calories, 0) || 0;
-  const progressCalories = profile.goalCalories ? Math.min(100, (todayCalories / profile.goalCalories) * 100) : 0;
+  const progressCalories = currentGoalCalories ? Math.min(100, (todayCalories / currentGoalCalories) * 100) : 0;
 
   const todayProtein = todayFoods?.reduce((acc, f) => acc + (f.protein || 0), 0) || 0;
-  const goalProtein = profile.goalProtein || Math.round((profile.goalCalories * 0.3) / 4);
+  const goalProtein = currentGoalProtein || Math.round((currentGoalCalories * 0.3) / 4);
   const progressProtein = Math.min(100, (todayProtein / goalProtein) * 100);
 
   const todayFocusMinutes = sessions?.reduce((acc, s) => acc + s.durationMinutes, 0) || 0;
   const goalFocusMinutes = profile.goalFocusMinutes || 25;
   const progressFocus = Math.min(100, (todayFocusMinutes / goalFocusMinutes) * 100);
   
-  const bmiData = calculateBMI(profile.weight, profile.height, profile.unitWeight, profile.unitHeight);
+  const currentWeight = weightLogs && weightLogs.length > 0 ? weightLogs[weightLogs.length - 1].weight : profile.weight;
+  const bmiData = calculateBMI(currentWeight, profile.height, profile.unitWeight, profile.unitHeight);
   
   const [imgError, setImgError] = useState(false);
   const ActiveIconConfig = AVATAR_ICONS[profile.iconName || 'User'] || AVATAR_ICONS.User;
@@ -125,7 +131,7 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
       <div className="mt-auto mb-2">
         <div className="flex items-baseline gap-1">
           <span className="text-2xl font-bold text-m3-on-background">{Math.round(todayCalories)}</span>
-          <span className="text-m3-on-surface-variant font-medium text-xs">/ {profile.goalCalories} kcal</span>
+          <span className="text-m3-on-surface-variant font-medium text-xs">/ {currentGoalCalories} kcal</span>
         </div>
       </div>
       <div className="h-1.5 w-full bg-m3-surface-container-highest rounded-full overflow-hidden">
@@ -178,24 +184,57 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
     </div>
   );
 
+  const [isLoggingWeight, setIsLoggingWeight] = useState(false);
+  const [newWeight, setNewWeight] = useState('');
+
+  const handleLogWeight = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const w = parseFloat(newWeight);
+    if (!isNaN(w) && profile.id) {
+      await db.weightLogs.add({
+        profileId: profile.id,
+        weight: w,
+        timestamp: Date.now(),
+        dateStr: today
+      });
+      await db.profiles.update(profile.id, { weight: w });
+      setIsLoggingWeight(false);
+      setNewWeight('');
+    }
+  };
+
   const WidgetWeight = () => (
-    <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.01] p-4 flex flex-col justify-between h-32 border border-m3-outline/10 shadow-sm">
-      <span className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
-        <TrendUp size={14} className="text-blue-500" weight="fill" /> Peso
+    <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.01] p-4 flex flex-col justify-between h-32 border border-m3-outline/10 shadow-sm relative">
+      <span className="text-[11px] font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center justify-between">
+        <span className="flex items-center gap-1.5"><TrendUp size={14} className="text-blue-500" weight="fill" /> Peso</span>
+        <button onClick={() => setIsLoggingWeight(true)} className="text-m3-primary hover:text-m3-primary/80"><Plus size={16} weight="bold" /></button>
       </span>
-      <div>
-        <span className="text-2xl font-extrabold text-m3-on-background block leading-none">
-          {profile.weight}
-          <span className="text-xs text-m3-on-surface-variant ml-0.5 font-semibold">{profile.unitWeight || 'kg'}</span>
-        </span>
-        {profile.targetWeight ? (
-          <span className="text-[10px] font-bold text-m3-primary block truncate mt-1">
-            Meta: {profile.targetWeight} {profile.unitWeight || 'kg'} ({profile.weight > profile.targetWeight ? `-${(profile.weight - profile.targetWeight).toFixed(1)}` : `+${(profile.targetWeight - profile.weight).toFixed(1)}`})
+      {isLoggingWeight ? (
+        <form onSubmit={handleLogWeight} className="flex gap-2 items-center mt-2">
+          <input 
+            type="number" step="0.1" autoFocus
+            value={newWeight} onChange={e => setNewWeight(e.target.value)}
+            className="w-full bg-m3-surface-container rounded-lg px-2 py-1 outline-none text-sm font-bold text-m3-on-surface focus:ring-1 focus:ring-m3-primary"
+            placeholder="Kg..."
+          />
+          <button type="submit" className="bg-m3-primary text-m3-on-primary rounded-lg p-1.5"><CheckCircle size={16} weight="fill" /></button>
+          <button type="button" onClick={() => setIsLoggingWeight(false)} className="bg-m3-surface-container-highest text-m3-on-surface p-1.5 rounded-lg"><X size={16} /></button>
+        </form>
+      ) : (
+        <div>
+          <span className="text-2xl font-extrabold text-m3-on-background block leading-none">
+            {currentWeight}
+            <span className="text-xs text-m3-on-surface-variant ml-0.5 font-semibold">{profile.unitWeight || 'kg'}</span>
           </span>
-        ) : (
-          <span className="text-[10px] font-medium text-m3-on-surface-variant block mt-1">Meta: Manter</span>
-        )}
-      </div>
+          {profile.targetWeight ? (
+            <span className="text-[10px] font-bold text-m3-primary block truncate mt-1">
+              Meta: {profile.targetWeight} {profile.unitWeight || 'kg'} ({currentWeight > profile.targetWeight ? `-${(currentWeight - profile.targetWeight).toFixed(1)}` : `+${(profile.targetWeight - currentWeight).toFixed(1)}`})
+            </span>
+          ) : (
+            <span className="text-[10px] font-medium text-m3-on-surface-variant block mt-1">Meta: Manter</span>
+          )}
+        </div>
+      )}
     </div>
   );
 
@@ -454,21 +493,47 @@ export function HomeTab({ profile }: { profile: UserProfile }) {
                 autoFocus
               />
 
-              <div className="mb-4 space-y-2">
-                <label className="text-[13px] font-medium text-m3-on-surface-variant pl-1">Recorrência</label>
-                <div className="flex gap-2">
-                  <button 
-                    onClick={() => setNewTaskRecurrence('none')}
-                    className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskRecurrence === 'none' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
-                  >
-                    Não repete
-                  </button>
-                  <button 
-                    onClick={() => setNewTaskRecurrence('daily')}
-                    className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskRecurrence === 'daily' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
-                  >
-                    Diário
-                  </button>
+              <div className="mb-4 space-y-4">
+                <div className="space-y-2">
+                  <label className="text-[13px] font-medium text-m3-on-surface-variant pl-1">Categoria</label>
+                  <div className="flex gap-2">
+                    <button 
+                      onClick={() => setNewTaskCategory('personal')}
+                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskCategory === 'personal' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                    >
+                      Pessoal
+                    </button>
+                    <button 
+                      onClick={() => setNewTaskCategory('fitness')}
+                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskCategory === 'fitness' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                    >
+                      Treino
+                    </button>
+                    <button 
+                      onClick={() => setNewTaskCategory('work')}
+                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskCategory === 'work' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                    >
+                      Trabalho
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[13px] font-medium text-m3-on-surface-variant pl-1">Recorrência</label>
+                  <div className="flex gap-2">
+                    <button 
+                      onClick={() => setNewTaskRecurrence('none')}
+                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskRecurrence === 'none' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                    >
+                      Não repete
+                    </button>
+                    <button 
+                      onClick={() => setNewTaskRecurrence('daily')}
+                      className={`flex-1 py-2 rounded-xl text-sm font-medium transition-colors ${newTaskRecurrence === 'daily' ? 'bg-m3-primary text-m3-on-primary shadow-sm' : 'bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                    >
+                      Diário
+                    </button>
+                  </div>
                 </div>
               </div>
 

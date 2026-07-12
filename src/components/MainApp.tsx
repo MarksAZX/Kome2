@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { House, ForkKnife, ChartBar, Gear, User } from '@phosphor-icons/react';
+import { House, ForkKnife, ChartBar, Gear, User, Barbell } from '@phosphor-icons/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { cn } from '../lib/utils';
@@ -9,10 +9,11 @@ import { HomeTab } from './tabs/HomeTab';
 import { FoodTab } from './tabs/FoodTab';
 import { StatsTab } from './tabs/StatsTab';
 import { SettingsTab } from './tabs/SettingsTab';
+import { WorkoutTab } from './tabs/WorkoutTab';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: () => void }) {
-  const [activeTab, setActiveTab] = useState<'home' | 'food' | 'stats' | 'settings'>(() => {
+  const [activeTab, setActiveTab] = useState<'home' | 'food' | 'stats' | 'settings' | 'workout'>(() => {
     const saved = localStorage.getItem(`kome_activeTab_${profileId}`);
     return (saved as any) || 'home';
   });
@@ -40,6 +41,7 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
           >
             {activeTab === 'home' && <HomeTab profile={profile} />}
             {activeTab === 'food' && <FoodTab profile={profile} />}
+            {activeTab === 'workout' && <WorkoutTab profile={profile} />}
             {activeTab === 'stats' && <StatsTab profile={profile} />}
             {activeTab === 'settings' && <SettingsTab profile={profile} onLogout={onLogout} />}
           </motion.div>
@@ -50,6 +52,7 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
       <div className="absolute bottom-0 left-0 right-0 bg-m3-surface-container/90 backdrop-blur-xl border-t border-m3-outline/20 flex items-center justify-around px-2 pt-2 safe-area-bottom z-50 shadow-[0_-8px_32px_rgba(0,0,0,0.12)]">
         <NavItem icon={<House size={24} weight={activeTab === 'home' ? 'fill' : 'regular'} />} label="Início" active={activeTab === 'home'} onClick={() => setActiveTab('home')} />
         <NavItem icon={<ForkKnife size={24} weight={activeTab === 'food' ? 'fill' : 'regular'} />} label="Dieta" active={activeTab === 'food'} onClick={() => setActiveTab('food')} />
+        <NavItem icon={<Barbell size={24} weight={activeTab === 'workout' ? 'fill' : 'regular'} />} label="Treino" active={activeTab === 'workout'} onClick={() => setActiveTab('workout')} />
         <NavItem icon={<ChartBar size={24} weight={activeTab === 'stats' ? 'fill' : 'regular'} />} label="Status" active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} />
         <NavItem icon={<Gear size={24} weight={activeTab === 'settings' ? 'fill' : 'regular'} />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
       </div>

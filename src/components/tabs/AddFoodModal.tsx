@@ -1,3 +1,4 @@
+import { getTodayStr } from "../../lib/date";
 import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner, CaretDown } from "@phosphor-icons/react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from 'react';
@@ -467,7 +468,7 @@ export function AddFoodModal({
       unit: finalUnit,
       mealName: editFood ? editFood.mealName : mealName, // Allow switching meals? Just keep existing for now.
       timestamp: editFood ? editFood.timestamp : Date.now(),
-      dateStr: editFood ? editFood.dateStr : new Date().toISOString().split('T')[0]
+      dateStr: editFood ? editFood.dateStr : getTodayStr()
     };
 
     if (editFood) {

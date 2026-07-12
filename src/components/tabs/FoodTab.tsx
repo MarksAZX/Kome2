@@ -1,3 +1,4 @@
+import { getTodayStr } from "../../lib/date";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, LayoutGroup } from "motion/react";
@@ -20,6 +21,7 @@ import {
 } from "@phosphor-icons/react";
 import { AddFoodModal } from "./AddFoodModal";
 import { ConfirmDialog, PromptDialog } from "../ui/Dialogs";
+import { useDailyGoals } from "../../hooks/useDailyGoals";
 
 const DEFAULT_LAYOUT = ["calories", "water", "meals"];
 const DEFAULT_MEALS = ["Café da manhã", "Lanche da manhã", "Almoço", "Jantar"];
@@ -38,7 +40,8 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
 
   const activeMeals = profile.customMeals || DEFAULT_MEALS;
 
-  const today = new Date().toISOString().split("T")[0];
+  const { isTrainingDay, currentGoalCalories, currentGoalProtein, currentGoalCarbs, currentGoalFat, today, dailyStatus } = useDailyGoals(profile);
+  
   const foods = useLiveQuery(
     () => db.foods.where({ profileId: profile.id, dateStr: today }).toArray(),
     [profile.id],
@@ -50,13 +53,12 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
   );
 
   const totalCalories = foods?.reduce((acc, f) => acc + f.calories, 0) || 0;
-  const totalProtein =
-    foods?.reduce((acc, f) => acc + (f.protein || 0), 0) || 0;
+  const totalProtein = foods?.reduce((acc, f) => acc + (f.protein || 0), 0) || 0;
   const totalCarbs = foods?.reduce((acc, f) => acc + (f.carbs || 0), 0) || 0;
   const totalFat = foods?.reduce((acc, f) => acc + (f.fat || 0), 0) || 0;
 
   const progressCals = Math.min(
-    (totalCalories / profile.goalCalories) * 100,
+    (totalCalories / currentGoalCalories) * 100,
     100,
   );
 
@@ -114,18 +116,34 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
   const [showRemainingMacros, setShowRemainingMacros] = useState(false);
 
   const WidgetCalories = () => {
-    const goalP = profile.goalProtein || Math.round((profile.goalCalories * 0.3) / 4);
-    const goalC = profile.goalCarbs || Math.round((profile.goalCalories * 0.4) / 4);
-    const goalF = profile.goalFat || Math.round((profile.goalCalories * 0.3) / 9);
+    const goalP = currentGoalProtein || Math.round((currentGoalCalories * 0.3) / 4);
+    const goalC = currentGoalCarbs || Math.round((currentGoalCalories * 0.4) / 4);
+    const goalF = currentGoalFat || Math.round((currentGoalCalories * 0.3) / 9);
 
     return (
       <motion.div
         layout
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="h-full bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between"
+        className="h-full bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between relative"
       >
-        <div className="flex-1 flex flex-col">
+        <div className="absolute top-4 right-4">
+          <button
+            onClick={async () => {
+              if (dailyStatus) {
+                await db.dailyStatus.put({ ...dailyStatus, isTrainingDay: !isTrainingDay });
+              } else {
+                await db.dailyStatus.put({ dateStr: today, profileId: profile.id!, isTrainingDay: !isTrainingDay });
+              }
+            }}
+            className={`px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase transition-colors flex items-center gap-1.5 ${isTrainingDay ? 'bg-m3-primary text-m3-on-primary' : 'bg-m3-surface-container-high text-m3-on-surface-variant hover:bg-m3-surface-container-highest'}`}
+          >
+            <div className={`w-2 h-2 rounded-full ${isTrainingDay ? 'bg-m3-on-primary' : 'bg-m3-outline'}`} />
+            {isTrainingDay ? 'Dia de Treino' : 'Descanso'}
+          </button>
+        </div>
+
+        <div className="flex-1 flex flex-col mt-4">
           <div className="flex items-center justify-between mb-4 text-m3-on-surface-variant">
             <div className="flex items-center gap-2">
               <div className="p-2 bg-m3-tertiary-container text-m3-on-tertiary-container rounded-lg">
@@ -144,7 +162,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                   {totalCalories}
                 </span>
                 <span className="text-m3-on-surface-variant text-sm ml-1">
-                  / {profile.goalCalories} kcal
+                  / {currentGoalCalories} kcal
                 </span>
               </div>
             </div>
@@ -468,6 +486,47 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
     });
   };
 
+  const handleRepeatYesterdayMeal = async (mealName: string) => {
+    if (!profile.id) return;
+    const yesterday = getTodayStr(new Date(Date.now() - 86400000));
+    const yesterdaysFoods = await db.foods
+      .where({ profileId: profile.id, dateStr: yesterday })
+      .filter(f => f.mealName === mealName)
+      .toArray();
+
+    if (yesterdaysFoods.length === 0) {
+      alert(`Nenhum alimento registrado no ${mealName} ontem.`);
+      return;
+    }
+
+    setConfirmDialog({
+      isOpen: true,
+      title: "Repetir de Ontem",
+      message: `Copiar ${yesterdaysFoods.length} itens do ${mealName} de ontem?`,
+      confirmText: "Copiar",
+      cancelText: "Cancelar",
+      isDestructive: false,
+      onConfirm: async () => {
+        closeConfirm();
+        for (const f of yesterdaysFoods) {
+          await db.foods.add({
+            profileId: profile.id!,
+            name: f.name,
+            calories: f.calories,
+            protein: f.protein,
+            carbs: f.carbs,
+            fat: f.fat,
+            amount: f.amount,
+            unit: f.unit,
+            mealName: f.mealName,
+            timestamp: Date.now(),
+            dateStr: today,
+          });
+        }
+      }
+    });
+  };
+
   const WidgetMeals = () => (
     <motion.div
       layout
@@ -600,6 +659,14 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                     <span className="text-xs font-bold text-m3-on-surface-variant bg-m3-surface-container px-2 py-1 rounded-md">
                       {mealCals} kcal
                     </span>
+                  )}
+                  {!isEditingMeals && (
+                    <button
+                      onClick={() => handleRepeatYesterdayMeal(meal)}
+                      className="ml-1 text-[10px] font-bold text-m3-primary bg-m3-primary/10 px-2 py-1 rounded-md hover:bg-m3-primary/20 transition-colors uppercase"
+                    >
+                      Repetir
+                    </button>
                   )}
                 </div>
                 {isEditingMeals ? (

@@ -1,3 +1,4 @@
+import { getTodayStr } from "../../lib/date";
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { db, UserProfile } from '../../db';
@@ -22,7 +23,7 @@ export function FocusModal({ profile, onClose }: { profile: UserProfile, onClose
   }, [isActive, timeLeft]);
 
   const saveSession = async () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayStr();
     if (profile.id) {
       await db.sessions.add({
         profileId: profile.id,
