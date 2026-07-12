@@ -175,14 +175,17 @@ export class KomeDatabase extends Dexie {
     this.version(5).stores({ foodCache: 'fdcId, searchTerms, lastUsed' });
     this.version(6).stores({ foodCache: 'fdcId, searchTerms, lastUsed, isFavorite' });
     this.version(7).stores({
-      weightLogs: '++id, profileId, dateStr, timestamp',
-      measurementLogs: '++id, profileId, dateStr',
-      exerciseLogs: '++id, profileId, dateStr, exerciseName',
-      dailyStatus: 'dateStr, profileId'
-    });
-    this.version(8).stores({
-      dailyStatus: '++id, dateStr, profileId'
-    });
+  weightLogs: '++id, profileId, dateStr, timestamp',
+  measurementLogs: '++id, profileId, dateStr',
+  exerciseLogs: '++id, profileId, dateStr, exerciseName',
+  dailyStatus: 'dateStr, profileId'
+});
+this.version(8).stores({
+  dailyStatus: null   // ✅ apaga a store antiga
+});
+this.version(9).stores({
+  dailyStatus: '++id, dateStr, profileId'   // ✅ recria com a nova chave
+});
   }
 }
 
