@@ -60,17 +60,6 @@ export interface ExerciseLog {
   exerciseName: string;
   sets: { weight: number; reps: number; rir?: number }[];
   timestamp: number;
-  order?: number;
-  targetReps?: string;
-}
-
-export interface WorkoutRoutine {
-  id?: number;
-  profileId: number;
-  name: string;
-  exercises: { id: string; name: string; sets: number; targetReps?: string; targetRir?: number }[];
-  order?: number;
-  timestamp?: number;
 }
 
 export interface DailyStatus {
@@ -135,6 +124,15 @@ export interface TaskItem {
   completedDates?: string[];
 }
 
+export interface WorkoutTemplate {
+  id?: number;
+  profileId: number;
+  name: string;
+  description?: string;
+  exercises: { name: string; sets: number; reps: number; rir?: number }[];
+  timestamp: number;
+}
+
 export interface FocusSession {
   id?: number;
   profileId: number;
@@ -158,13 +156,14 @@ export class KomeDatabase extends Dexie {
   measurementLogs!: Table<MeasurementLog>;
   exerciseLogs!: Table<ExerciseLog>;
   dailyStatus!: Table<DailyStatus>;
-  routines!: Table<WorkoutRoutine>;
+  dailyStatuses!: Table<DailyStatus>;
 
   profiles!: Table<UserProfile>;
   foods!: Table<FoodLog>;
   waterLogs!: Table<WaterLog>;
   tasks!: Table<TaskItem>;
   sessions!: Table<FocusSession>;
+  workoutTemplates!: Table<WorkoutTemplate>;
   templates!: Table<DietTemplate>;
 
   constructor() {
@@ -192,17 +191,9 @@ export class KomeDatabase extends Dexie {
       exerciseLogs: '++id, profileId, dateStr, exerciseName',
       dailyStatus: 'dateStr, profileId'
     });
-    // Dexie não permite trocar a primary key de uma tabela existente
-    // (de "dateStr" para "++id") numa única versão — é preciso apagar
-    // a store numa versão e recriá-la com a nova chave na seguinte.
     this.version(8).stores({
-      dailyStatus: null
-    });
-    this.version(9).stores({
-      dailyStatus: '++id, dateStr, profileId'
-    });
-    this.version(10).stores({
-      routines: '++id, profileId, order'
+      dailyStatuses: '++id, dateStr, profileId'
+      , workoutTemplates: '++id, profileId'
     });
   }
 }

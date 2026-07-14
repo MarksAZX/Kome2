@@ -85,7 +85,7 @@ export function FocusModal({ profile, onClose }: { profile: UserProfile, onClose
               key={mins}
               onClick={() => setDuration(mins)}
               disabled={isActive}
-              className={`flex-1 py-3 rounded-2xl font-medium transition-colors ${sessionType === mins ? 'bg-m3-primary-container text-m3-on-primary-container shadow-md' : 'bg-transparent text-m3-on-surface-variant border border-m3-outline/30'} disabled:opacity-50`}
+              className={`flex-1 py-3 rounded-3xl font-medium transition-colors ${sessionType === mins ? 'bg-m3-primary-container text-m3-on-primary-container shadow-md' : 'bg-transparent text-m3-on-surface-variant border border-m3-outline/30'} disabled:opacity-50`}
             >
               {mins}m
             </button>

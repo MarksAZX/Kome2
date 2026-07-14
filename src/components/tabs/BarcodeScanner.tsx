@@ -275,7 +275,7 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
                 
                 {/* Customized rectangular guide box overlay */}
                 <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                  <div className="w-[300px] h-[140px] border-2 border-m3-primary rounded-2xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]">
+                  <div className="w-[300px] h-[140px] border-2 border-m3-primary rounded-3xl relative shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]">
                     {/* Corner Accents */}
                     <div className="absolute -top-1.5 -left-1.5 w-5 h-5 border-t-4 border-l-4 border-m3-primary rounded-tl-lg" />
                     <div className="absolute -top-1.5 -right-1.5 w-5 h-5 border-t-4 border-r-4 border-m3-primary rounded-tr-lg" />
@@ -342,7 +342,7 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
                     placeholder="Ex: 7891000123456"
                     value={manualCode}
                     onChange={(e) => setManualCode(e.target.value.replace(/\D/g, ''))}
-                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl pl-4 pr-12 py-4 font-mono text-lg tracking-widest outline-none focus:ring-2 focus:ring-m3-primary transition-all text-center"
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-3xl pl-4 pr-12 py-4 font-mono text-lg tracking-widest outline-none focus:ring-2 focus:ring-m3-primary transition-all text-center"
                     autoFocus
                   />
                   {manualCode && (

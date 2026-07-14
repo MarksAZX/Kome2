@@ -8,164 +8,30 @@ import { motion, AnimatePresence } from 'motion/react';
 import { db } from '../../db';
 import { BarcodeScanner } from './BarcodeScanner';
 
-interface USDAFood {
-  fdcId: number | string;
-  description: string;
-  foodNutrients: {
-    nutrientId?: number;
-    nutrientNumber?: string;
-    nutrientName: string;
-    value: number;
-  }[];
-}
+import { USDAFood, COMMON_FOODS } from "../../lib/foods";
 
-const COMMON_FOODS: USDAFood[] = [
-  {
-    fdcId: -1, description: "Ovo (Unidade média 50g)",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 143 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 12.6 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 0.7 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 9.5 }
-    ]
-  },
-  {
-    fdcId: -2, description: "Arroz Branco Cozido",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 130 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 2.7 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 28 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.3 }
-    ]
-  },
-  {
-    fdcId: -3, description: "Feijão Carioca Cozido",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 76 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 4.8 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 13.6 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.5 }
-    ]
-  },
-  {
-    fdcId: -4, description: "Peito de Frango Grelhado",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 165 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 31 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 0 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 3.6 }
-    ]
-  },
-  {
-    fdcId: -5, description: "Banana Prata",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 89 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 1.1 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 22.8 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.3 }
-    ]
-  },
-  {
-    fdcId: -6, description: "Whey Protein Concentrado",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 400 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 80 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 5 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 6 }
-    ]
-  },
-  {
-    fdcId: -7, description: "Leite Integral",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 61 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 3.2 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 4.8 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 3.3 }
-    ]
-  },
-  {
-    fdcId: -8, description: "Pão Francês",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 300 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 8 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 58.6 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 3.1 }
-    ]
-  },
-  {
-    fdcId: -9, description: "Tapioca (Goma)",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 336 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 0 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 82 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0 }
-    ]
-  },
-  {
-    fdcId: -10, description: "Aveia em Flocos",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 394 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 13.9 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 66.6 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 8.5 }
-    ]
-  },
-  {
-    fdcId: -11, description: "Carne Moída (Patinho cozido)",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 219 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 35.9 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 0 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 7.3 }
-    ]
-  },
-  {
-    fdcId: -12, description: "Macarrão Cozido",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 131 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 5.1 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 25.8 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.5 }
-    ]
-  },
-  {
-    fdcId: -13, description: "Queijo Mussarela",
-    foodNutrients: [
-      { nutrientId: 1008, nutrientName: "Energy", value: 300 },
-      { nutrientId: 1003, nutrientName: "Protein", value: 22.6 },
-      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 2.2 },
-      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 22.4 }
-    ]
-  }
-];
-
-const getNutrientValue = (food: USDAFood, id: number, keyword: string) => {
-  const byId = food.foodNutrients.find(n => n.nutrientId === id || n.nutrientNumber === id.toString());
-  if (byId) return byId.value;
-  const byName = food.foodNutrients.find(n => 
-    n.nutrientName.toLowerCase().includes(keyword.toLowerCase()) && 
-    !n.nutrientName.toLowerCase().includes('atwater')
-  );
-  return byName ? byName.value : 0;
-};
-
-const normalizeStr = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-export function AddFoodModal({ 
-  profileId, 
-  mealName, 
-  onClose, 
-  onAdded, 
-  editFood 
-}: { 
-  profileId: number; 
-  mealName: string; 
-  onClose: () => void; 
-  onAdded: () => void; 
-  editFood?: any; 
+export function AddFoodModal({
+  isOpen,
+  onClose,
+  mealName,
+  profileId,
+  editFood,
+  onAdded,
+}: {
+  isOpen?: boolean;
+  onClose: () => void;
+  mealName: string;
+  profileId: number;
+  editFood?: any;
+  onAdded?: () => void;
 }) {
-  const [query, setQuery] = useState('');
+  const normalizeStr = (str: string) => str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const getNutrientValue = (food: USDAFood, id: number, term: string) => food.foodNutrients.find(n => n.nutrientId === id || n.nutrientName.toLowerCase().includes(term.toLowerCase()))?.value || 0;
+
+  const [query, setQuery] = useState("");
   const [results, setResults] = useState<USDAFood[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
   const [showScanner, setShowScanner] = useState(false);
 
   // Custom food states
@@ -255,7 +121,7 @@ export function AddFoodModal({
 
   const handleScan = async (barcode: string) => {
     setShowScanner(false);
-    setLoading(true);
+    setIsLoading(true);
     setQuery(barcode); // Set query for UI
     try {
       // Check local cache first
@@ -266,7 +132,7 @@ export function AddFoodModal({
           description: cached.description,
           foodNutrients: cached.foodNutrients
         });
-        setLoading(false);
+        setIsLoading(false);
         return;
       }
 
@@ -295,7 +161,7 @@ export function AddFoodModal({
             ]
           };
           setSelectedFood(mappedFood);
-          setLoading(false);
+          setIsLoading(false);
           return;
         }
       }
@@ -304,7 +170,7 @@ export function AddFoodModal({
     }
     
     // If OFF fails to find the product, open the custom food form to let them register it manually!
-    setLoading(false);
+    setIsLoading(false);
     setCustomFoodBarcode(barcode);
     setCustomFoodName('');
     setIsCustomFoodFormOpen(true);
@@ -318,7 +184,7 @@ export function AddFoodModal({
     }
     
     const timeoutId = setTimeout(async () => {
-      setLoading(true);
+      setIsLoading(true);
       try {
         let combinedResults: USDAFood[] = [];
         const isBarcode = /^\d{8,14}$/.test(query.trim());
@@ -438,7 +304,7 @@ export function AddFoodModal({
       } catch (err) {
         console.error("Error fetching USDA foods", err);
       } finally {
-        setLoading(false);
+        setIsLoading(false);
       }
     }, 500);
     
@@ -486,7 +352,7 @@ export function AddFoodModal({
       } catch(e) { console.error(e) }
     }
     
-    onAdded();
+    onAdded && onAdded();
     onClose();
   };
 
@@ -495,7 +361,7 @@ export function AddFoodModal({
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-2xl p-4 shadow-2xl space-y-4 max-h-[85dvh] flex flex-col z-10"
+        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-3xl p-4 shadow-2xl space-y-4 max-h-[85dvh] flex flex-col z-10"
       >
         <div className="flex justify-between items-center shrink-0">
           <div>
@@ -645,7 +511,7 @@ export function AddFoodModal({
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Alimento ou código de barras..."
-                className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl pl-12 pr-24 py-4 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium"
+                className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-3xl pl-12 pr-24 py-4 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium"
                 autoFocus
               />
               <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -672,13 +538,13 @@ export function AddFoodModal({
             
             <div className="flex-1 overflow-y-auto min-h-[300px] space-y-2 no-scrollbar">
               
-              {loading && (
+              {isLoading && (
                 <div className="flex justify-center p-8 text-m3-primary">
                   <Spinner size={32} className="animate-spin" />
                 </div>
               )}
 
-              {!loading && query && results.map((food, i) => (
+              {!isLoading && query && results.map((food, i) => (
                 <motion.div 
                   initial={{ opacity: 0, y: 15 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -690,7 +556,7 @@ export function AddFoodModal({
                     whileHover={{ scale: 0.99 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleSelectFood(food)}
-                    className="w-full text-left p-4 pr-12 rounded-2xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                    className="w-full text-left p-4 pr-12 rounded-3xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                   >
                     <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                     <span className="text-xs font-medium text-m3-on-surface-variant">
@@ -721,8 +587,8 @@ export function AddFoodModal({
                 </motion.div>
               ))}
 
-              {!loading && query && results.length === 0 && (
-                <div className="p-6 rounded-2xl bg-m3-surface-container-low border border-m3-outline/10 text-center space-y-4 my-4">
+              {!isLoading && query && results.length === 0 && (
+                <div className="p-6 rounded-3xl bg-m3-surface-container-low border border-m3-outline/10 text-center space-y-4 my-4">
                   <div className="w-12 h-12 rounded-full bg-m3-primary/10 text-m3-primary flex items-center justify-center mx-auto">
                     <Plus size={24} weight="bold" />
                   </div>
@@ -746,7 +612,7 @@ export function AddFoodModal({
                 </div>
               )}
 
-              {!query && !loading && (
+              {!query && !isLoading && (
                 <div className="mb-4">
                   {favFoods.length > 0 && (
                     <div className="mb-6">
@@ -767,7 +633,7 @@ export function AddFoodModal({
                               whileHover={{ scale: 0.99 }}
                               whileTap={{ scale: 0.96 }}
                               onClick={() => handleSelectFood(food)}
-                              className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                              className="w-full text-left p-4 pr-12 rounded-3xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                             >
                               <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                               <span className="text-xs font-medium text-m3-on-surface-variant">
@@ -803,7 +669,7 @@ export function AddFoodModal({
                           whileHover={{ scale: 0.99 }}
                           whileTap={{ scale: 0.96 }}
                           onClick={() => handleSelectFood(food)}
-                          className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                          className="w-full text-left p-4 pr-12 rounded-3xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                         >
                           <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                           <span className="text-xs font-medium text-m3-on-surface-variant">
@@ -851,7 +717,7 @@ export function AddFoodModal({
               </div>
             </div>
 
-            <div className="bg-m3-surface-container-low p-5 rounded-2xl mb-6 border border-m3-outline/10 shrink-0 space-y-4">
+            <div className="bg-m3-surface-container-low p-5 rounded-3xl mb-6 border border-m3-outline/10 shrink-0 space-y-4">
               <div className="flex justify-between items-end">
                 <div className="flex-1">
                   <div className="flex justify-between items-center mb-2">
@@ -895,7 +761,7 @@ export function AddFoodModal({
                               animate={{ opacity: 1, y: 0, scale: 1 }}
                               exit={{ opacity: 0, y: -10, scale: 0.95 }}
                               transition={{ duration: 0.15 }}
-                              className="absolute right-0 mt-2 w-48 bg-m3-surface-container-highest border border-m3-outline/20 rounded-2xl shadow-xl py-2 z-50 max-h-60 overflow-y-auto"
+                              className="absolute right-0 mt-2 w-48 bg-m3-surface-container-highest border border-m3-outline/20 rounded-3xl shadow-xl py-2 z-50 max-h-60 overflow-y-auto"
                             >
                               {UNITS.map(u => (
                                 <button

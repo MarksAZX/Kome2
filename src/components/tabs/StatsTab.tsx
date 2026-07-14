@@ -228,7 +228,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   };
 
   return (
-    <div className="p-4 space-y-5 pb-12 min-h-full">
+    <div className="p-5 space-y-5 pb-12 min-h-full">
       <header className="pt-2">
         <h1 className="text-2xl font-bold text-m3-on-background tracking-tight">
           Estatísticas
@@ -236,7 +236,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       </header>
 
       {/* Today's Summary Card */}
-      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/5 relative overflow-hidden">
+      <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10 relative overflow-hidden">
         <div className="relative z-10">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
@@ -312,7 +312,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
 
 
       {/* Gamification / Conquistas */}
-      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 space-y-4">
+      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 space-y-4">
         <div>
           <div className="flex items-center gap-3 text-m3-on-surface-variant">
             <Medal size={20} weight="fill" className="text-yellow-500" />
@@ -384,7 +384,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       </div>
 
       {/* Calendar Widget */}
-      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/5">
+      <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-m3-secondary-container text-m3-on-secondary-container rounded-lg">
@@ -464,7 +464,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       </div>
 
       {/* Chart Card */}
-      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
+      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-m3-on-surface-variant">
@@ -583,7 +583,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
 
             {/* Foco History */}
       {sessions && sessions.length > 0 && (
-        <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 shadow-sm border border-m3-outline/5">
+        <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10">
           <div className="flex items-center gap-3 mb-4 text-m3-on-surface-variant">
             <Brain size={20} weight="fill" className="text-purple-500" />
             <span className="font-medium text-base">Histórico de Foco</span>
@@ -618,7 +618,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       <WidgetMeasurements profileId={profile.id!} logs={measurementLogs || []} />
 
       {/* Profile Info */}
-      <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 space-y-3 shadow-sm border border-m3-outline/10">
+      <div className="bg-m3-surface-container-low rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 space-y-3 shadow-sm border border-m3-outline/10">
         <h2 className="text-lg font-medium text-m3-on-background mb-1">
           Detalhes do Perfil
         </h2>
@@ -708,7 +708,7 @@ function WidgetMeasurements({ profileId, logs }: { profileId: number, logs: any[
   };
 
   return (
-    <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 relative overflow-hidden">
+    <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 relative overflow-hidden">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-m3-secondary-container text-m3-on-secondary-container rounded-lg">

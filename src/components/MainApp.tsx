@@ -39,7 +39,7 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
             transition={{ type: "spring", stiffness: 300, damping: 30, mass: 1 }}
             className="w-full min-h-full origin-bottom"
           >
-            {activeTab === 'home' && <HomeTab profile={profile} />}
+            {activeTab === 'home' && <HomeTab profile={profile} onLogout={onLogout} />}
             {activeTab === 'food' && <FoodTab profile={profile} />}
             {activeTab === 'workout' && <WorkoutTab profile={profile} />}
             {activeTab === 'stats' && <StatsTab profile={profile} />}

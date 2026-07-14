@@ -125,15 +125,15 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
         layout
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="h-full bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between relative"
+        className="h-full bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between relative"
       >
         <div className="absolute top-4 right-4">
           <button
             onClick={async () => {
               if (dailyStatus) {
-                await db.dailyStatus.put({ ...dailyStatus, isTrainingDay: !isTrainingDay });
+                await db.dailyStatuses.put({ ...dailyStatus, isTrainingDay: !isTrainingDay });
               } else {
-                await db.dailyStatus.put({ dateStr: today, profileId: profile.id!, isTrainingDay: !isTrainingDay });
+                await db.dailyStatuses.put({ dateStr: today, profileId: profile.id!, isTrainingDay: !isTrainingDay });
               }
             }}
             className={`px-3 py-1.5 rounded-full text-[10px] font-bold tracking-wider uppercase transition-colors flex items-center gap-1.5 ${isTrainingDay ? 'bg-m3-primary text-m3-on-primary' : 'bg-m3-surface-container-high text-m3-on-surface-variant hover:bg-m3-surface-container-highest'}`}
@@ -232,7 +232,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="h-full bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between"
+      className="h-full bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between"
     >
       <div className="flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-4">
@@ -571,7 +571,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden mb-4"
           >
-            <div className="bg-m3-surface-container-highest rounded-2xl p-4">
+            <div className="bg-m3-surface-container-highest rounded-3xl p-4">
               <h4 className="font-bold text-sm text-m3-on-background mb-3">
                 Modelos Salvos
               </h4>
@@ -754,7 +754,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
   );
 
   return (
-    <div className="p-4 space-y-4 pb-12 min-h-full">
+    <div className="p-5 space-y-4 pb-12 min-h-full">
       <header className="pt-2 flex items-center justify-between">
         <h1 className="text-2xl font-bold text-m3-on-background tracking-tight">
           Dieta
@@ -842,7 +842,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                   return (
                     <div 
                       key={widgetId} 
-                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
+                      className={`flex items-center justify-between p-3 rounded-3xl border transition-all ${
                         isActive 
                           ? "bg-m3-surface-container-high border-m3-outline/20 shadow-sm" 
                           : "bg-m3-surface-container-lowest border-dashed border-m3-outline/10 opacity-60"
