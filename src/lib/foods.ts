@@ -189,5 +189,77 @@ export const COMMON_FOODS: USDAFood[] = [
       { nutrientId: 1005, nutrientName: "Carbohydrate", value: 7.2 },
       { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.4 }
     ]
+  },
+  {
+    fdcId: -21, description: "Arroz Integral Cozido",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 111 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 2.6 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 23 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.9 }
+    ]
+  },
+  {
+    fdcId: -22, description: "Feijão Preto Cozido",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 77 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 4.5 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 14 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.5 }
+    ]
+  },
+  {
+    fdcId: -23, description: "Laranja Pera",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 37 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 1 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 8.9 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.1 }
+    ]
+  },
+  {
+    fdcId: -24, description: "Pão de Queijo",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 273 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 5.1 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 34.2 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 12.4 }
+    ]
+  },
+  {
+    fdcId: -25, description: "Manga Palmer",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 60 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 0.8 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 15 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.4 }
+    ]
+  },
+  {
+    fdcId: -26, description: "Abacate",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 160 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 2 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 8.5 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 14.7 }
+    ]
+  },
+  {
+    fdcId: -27, description: "Cenoura Crua",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 41 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 0.9 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 9.6 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.2 }
+    ]
+  },
+  {
+    fdcId: -28, description: "Leite Desnatado",
+    foodNutrients: [
+      { nutrientId: 1008, nutrientName: "Energy", value: 35 },
+      { nutrientId: 1003, nutrientName: "Protein", value: 3.4 },
+      { nutrientId: 1005, nutrientName: "Carbohydrate", value: 5 },
+      { nutrientId: 1004, nutrientName: "Total lipid (fat)", value: 0.1 }
+    ]
   }
 ];

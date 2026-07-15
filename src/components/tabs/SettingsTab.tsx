@@ -7,7 +7,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, UserProfile } from '../../db';
 import { calculateBMR, calculateTDEE, calculateWater } from '../../lib/health';
-import { FocusModal } from './FocusModal';
 
 const AVATAR_ICONS: Record<string, { icon: ElementType, color: string, bg: string }> = {
   User: { icon: User, color: 'text-blue-500', bg: 'bg-blue-500/10' },
@@ -25,7 +24,6 @@ const AVATAR_ICONS: Record<string, { icon: ElementType, color: string, bg: strin
 export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLogout: () => void }) {
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-  const [isFocusOpen, setIsFocusOpen] = useState(false);
   
   const [name, setName] = useState(profile.name);
   const [weight, setWeight] = useState(profile.weight?.toString() || '');
@@ -51,8 +49,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [goalCarbs, setGoalCarbs] = useState(profile.goalCarbs?.toString() || '');
   const [goalFat, setGoalFat] = useState(profile.goalFat?.toString() || '');
   const [targetWeight, setTargetWeight] = useState(profile.targetWeight?.toString() || '');
-  const [goalFocusMinutes, setGoalFocusMinutes] = useState(profile.goalFocusMinutes?.toString() || '25');
-
+  
   const [goalCaloriesRest, setGoalCaloriesRest] = useState(profile.goalCaloriesRest?.toString() || '');
   const [goalProteinRest, setGoalProteinRest] = useState(profile.goalProteinRest?.toString() || '');
   const [goalCarbsRest, setGoalCarbsRest] = useState(profile.goalCarbsRest?.toString() || '');
@@ -125,8 +122,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         goalCarbsRest: goalCarbsRest ? Number(goalCarbsRest) : undefined,
         goalFatRest: goalFatRest ? Number(goalFatRest) : undefined,
         targetWeight: targetWeight ? Number(targetWeight) : undefined,
-        goalFocusMinutes: goalFocusMinutes ? Number(goalFocusMinutes) : undefined,
-        notificationsEnabled
+                notificationsEnabled
       });
       setIsEditing(false);
       setIsSaved(true);
@@ -144,25 +140,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
       </header>
 
       {/* Focus Mode Card */}
-      <motion.button 
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        onClick={() => setIsFocusOpen(true)}
-        className="w-full bg-m3-surface-container text-m3-on-surface rounded-3xl p-5 flex items-center justify-between shadow-sm border border-m3-primary/20 hover:border-m3-primary/40 transition-colors"
-      >
-        <div className="flex items-center gap-4">
-          <div className="p-4 bg-m3-primary text-m3-on-primary rounded-3xl shadow-md">
-            <Timer size={28} weight="fill" />
-          </div>
-          <div className="text-left">
-            <h2 className="text-xl font-black">Modo Foco</h2>
-            <p className="opacity-80 text-sm font-medium">Inicie uma sessão de concentração</p>
-          </div>
-        </div>
-        <div className="w-10 h-10 rounded-full bg-m3-surface-container flex items-center justify-center">
-          <CaretRight size={20} weight="bold" />
-        </div>
-      </motion.button>
+      
 
       
       {/* Profile Summary / Edit */}
@@ -356,10 +334,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
                   <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block flex items-center justify-between">Peso Alvo <span className="text-[9px] bg-m3-surface-container-highest px-1.5 py-0.5 rounded text-m3-on-surface">OPCIONAL</span></label>
                   <input type="number" value={targetWeight} onChange={e => setTargetWeight(e.target.value)} placeholder="Ex: 70" className="w-full bg-m3-surface-container px-4 py-3.5 rounded-xl outline-none focus:ring-2 focus:ring-m3-primary font-medium" />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-m3-on-surface-variant ml-1 mb-1 block flex items-center justify-between">Foco (min) <span className="text-[9px] bg-m3-surface-container-highest px-1.5 py-0.5 rounded text-m3-on-surface">OPCIONAL</span></label>
-                  <input type="number" value={goalFocusMinutes} onChange={e => setGoalFocusMinutes(e.target.value)} placeholder="Ex: 45" className="w-full bg-m3-surface-container px-4 py-3.5 rounded-xl outline-none focus:ring-2 focus:ring-m3-primary font-medium" />
-                </div>
+                
               </div>
             </div>
 
@@ -503,7 +478,6 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         )}
       </div>
 
-      {isFocusOpen && <FocusModal isOpen={isFocusOpen} onClose={() => setIsFocusOpen(false)} profileId={profile.id!} />}
     </div>
   );
 }

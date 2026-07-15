@@ -112,8 +112,8 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (decodedText: stri
             fps: 20, // Increase frame rate for fast moving linear barcode detection
             qrbox: (viewWidth, viewHeight) => {
               // Barcodes are horizontal, so let's define a widescreen rectangular target
-              const width = Math.min(viewWidth * 0.85, 300);
-              const height = Math.min(viewHeight * 0.35, 140);
+              const width = Math.max(50, Math.min(viewWidth * 0.85, 300));
+              const height = Math.max(50, Math.min(viewHeight * 0.35, 140));
               return { width, height };
             }
           },

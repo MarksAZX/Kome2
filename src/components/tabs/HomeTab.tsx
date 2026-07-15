@@ -36,7 +36,7 @@ const DEFAULT_HOME_LAYOUT = ["calories", "water", "tasks", "bmi", "weight", "foc
 export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?: () => void }) {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskCategory, setNewTaskCategory] = useState<'fitness' | 'work' | 'personal'>('personal');
+  const [newTaskCategory, setNewTaskCategory] = useState<'fitness' | 'work' | 'personal' | 'study'>('personal');
   const [newTaskRecurrence, setNewTaskRecurrence] = useState<'none' | 'daily' | 'custom'>('none');
   const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
   
@@ -349,11 +349,11 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
       </header>
 
       {/* Dynamic Layout of Widgets */}
-      <div className="grid grid-cols-2 gap-4 auto-rows-max">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 auto-rows-max">
         <AnimatePresence>
           {activeLayout.map((widgetId) => {
             const size = widgetSizes[widgetId] || (widgetId === "calories" || widgetId === "tasks" ? "large" : "small");
-            const colSpan = size === "large" ? "col-span-2" : "col-span-1";
+            const colSpan = size === "large" ? "col-span-2 md:col-span-2" : "col-span-1 md:col-span-2 lg:col-span-1";
             return (
               <motion.div 
                 key={widgetId} 
@@ -548,24 +548,30 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
               <div className="mb-8 space-y-6">
                 <div className="space-y-3">
                   <label className="text-sm font-bold text-m3-on-surface-variant pl-1">Categoria</label>
-                  <div className="flex gap-3">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <button 
                       onClick={() => setNewTaskCategory('personal')}
-                      className={`flex-1 py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'personal' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                      className={`py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'personal' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
                     >
                       Pessoal
                     </button>
                     <button 
                       onClick={() => setNewTaskCategory('fitness')}
-                      className={`flex-1 py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'fitness' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                      className={`py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'fitness' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
                     >
                       Treino
                     </button>
                     <button 
                       onClick={() => setNewTaskCategory('work')}
-                      className={`flex-1 py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'work' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                      className={`py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'work' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
                     >
                       Trabalho
+                    </button>
+                    <button 
+                      onClick={() => setNewTaskCategory('study')}
+                      className={`py-3 rounded-2xl text-sm font-bold transition-all border ${newTaskCategory === 'study' ? 'bg-m3-primary text-m3-on-primary border-transparent shadow-md' : 'bg-m3-surface-container border-m3-outline/10 hover:bg-m3-surface-container-high text-m3-on-surface-variant'}`}
+                    >
+                      Estudo
                     </button>
                   </div>
                 </div>

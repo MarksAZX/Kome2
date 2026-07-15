@@ -27,9 +27,18 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
   if (!profile) return null;
 
   return (
-    <div className="flex flex-col h-full bg-m3-background overflow-hidden relative">
+    <div className="flex flex-col-reverse md:flex-row h-full w-full bg-m3-background overflow-hidden relative">
+      {/* Navigation (Bottom on Mobile, Left Sidebar on Desktop) */}
+      <div className="md:w-[88px] md:h-full bg-m3-surface-container/90 backdrop-blur-xl border-t md:border-t-0 md:border-r border-m3-outline/20 flex flex-row md:flex-col items-center justify-around md:justify-start md:pt-8 md:gap-8 px-2 pt-2 pb-[env(safe-area-inset-bottom)] z-50 shadow-[0_-8px_32px_rgba(0,0,0,0.12)] md:shadow-[8px_0_32px_rgba(0,0,0,0.12)] shrink-0">
+        <NavItem icon={<House size={24} weight={activeTab === 'home' ? 'fill' : 'regular'} />} label="Início" active={activeTab === 'home'} onClick={() => setActiveTab('home')} />
+        <NavItem icon={<ForkKnife size={24} weight={activeTab === 'food' ? 'fill' : 'regular'} />} label="Dieta" active={activeTab === 'food'} onClick={() => setActiveTab('food')} />
+        <NavItem icon={<Barbell size={24} weight={activeTab === 'workout' ? 'fill' : 'regular'} />} label="Treino" active={activeTab === 'workout'} onClick={() => setActiveTab('workout')} />
+        <NavItem icon={<ChartBar size={24} weight={activeTab === 'stats' ? 'fill' : 'regular'} />} label="Status" active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} />
+        <NavItem icon={<Gear size={24} weight={activeTab === 'settings' ? 'fill' : 'regular'} />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
+      </div>
+
       {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto pb-[calc(80px+env(safe-area-inset-bottom))] no-scrollbar relative">
+      <div className="flex-1 h-full overflow-y-auto no-scrollbar relative w-full">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -46,15 +55,6 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
             {activeTab === 'settings' && <SettingsTab profile={profile} onLogout={onLogout} />}
           </motion.div>
         </AnimatePresence>
-      </div>
-
-      {/* Bottom Navigation */}
-      <div className="absolute bottom-0 left-0 right-0 bg-m3-surface-container/90 backdrop-blur-xl border-t border-m3-outline/20 flex items-center justify-around px-2 pt-2 safe-area-bottom z-50 shadow-[0_-8px_32px_rgba(0,0,0,0.12)]">
-        <NavItem icon={<House size={24} weight={activeTab === 'home' ? 'fill' : 'regular'} />} label="Início" active={activeTab === 'home'} onClick={() => setActiveTab('home')} />
-        <NavItem icon={<ForkKnife size={24} weight={activeTab === 'food' ? 'fill' : 'regular'} />} label="Dieta" active={activeTab === 'food'} onClick={() => setActiveTab('food')} />
-        <NavItem icon={<Barbell size={24} weight={activeTab === 'workout' ? 'fill' : 'regular'} />} label="Treino" active={activeTab === 'workout'} onClick={() => setActiveTab('workout')} />
-        <NavItem icon={<ChartBar size={24} weight={activeTab === 'stats' ? 'fill' : 'regular'} />} label="Status" active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} />
-        <NavItem icon={<Gear size={24} weight={activeTab === 'settings' ? 'fill' : 'regular'} />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
       </div>
     </div>
   );

@@ -10,6 +10,22 @@ import { BarcodeScanner } from './BarcodeScanner';
 
 import { USDAFood, COMMON_FOODS } from "../../lib/foods";
 
+
+const STANDARD_FOODS: USDAFood[] = [
+  { fdcId: -1, description: 'Ovo de galinha cozido', foodNutrients: [{ nutrientName: 'Energy', value: 155, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 12.6, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 1.1, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 10.6, unitName: 'G' }] },
+  { fdcId: -2, description: 'Ovo de galinha frito', foodNutrients: [{ nutrientName: 'Energy', value: 196, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 13.6, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 1.2, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 14.8, unitName: 'G' }] },
+  { fdcId: -3, description: 'Arroz branco cozido', foodNutrients: [{ nutrientName: 'Energy', value: 130, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 2.7, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 28.2, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.3, unitName: 'G' }] },
+  { fdcId: -4, description: 'Feijão carioca cozido', foodNutrients: [{ nutrientName: 'Energy', value: 76, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 4.8, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 13.6, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.5, unitName: 'G' }] },
+  { fdcId: -5, description: 'Peito de frango grelhado', foodNutrients: [{ nutrientName: 'Energy', value: 165, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 31.0, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 0, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 3.6, unitName: 'G' }] },
+  { fdcId: -6, description: 'Carne bovina moída cozida', foodNutrients: [{ nutrientName: 'Energy', value: 212, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 25.8, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 0, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 11.4, unitName: 'G' }] },
+  { fdcId: -7, description: 'Banana prata', foodNutrients: [{ nutrientName: 'Energy', value: 98, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 1.3, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 26.0, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.1, unitName: 'G' }] },
+  { fdcId: -8, description: 'Maçã Fuji', foodNutrients: [{ nutrientName: 'Energy', value: 52, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 0.3, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 13.8, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.2, unitName: 'G' }] },
+  { fdcId: -9, description: 'Pão francês', foodNutrients: [{ nutrientName: 'Energy', value: 300, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 8.0, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 58.6, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 3.1, unitName: 'G' }] },
+  { fdcId: -10, description: 'Leite integral', foodNutrients: [{ nutrientName: 'Energy', value: 62, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 3.3, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 4.7, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 3.3, unitName: 'G' }] },
+  { fdcId: -11, description: 'Queijo mussarela', foodNutrients: [{ nutrientName: 'Energy', value: 330, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 26.0, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 2.7, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 24.0, unitName: 'G' }] },
+  { fdcId: -12, description: 'Batata inglesa cozida', foodNutrients: [{ nutrientName: 'Energy', value: 87, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 1.9, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 20.1, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.1, unitName: 'G' }] },
+];
+
 export function AddFoodModal({
   isOpen,
   onClose,
@@ -56,16 +72,22 @@ export function AddFoodModal({
   
   const [amount, setAmount] = useState(editFood?.amount?.toString() || '100');
   
-  const UNITS = [
+    const UNITS = [
     { label: 'g', value: 'g' },
     { label: 'ml', value: 'ml' },
     { label: 'unidade', value: 'unidade' },
     { label: 'fatia', value: 'fatia' },
+    { label: 'porção', value: 'porção' },
     { label: 'colher de sopa', value: 'colher de sopa' },
+    { label: 'colher de chá', value: 'colher de chá' },
     { label: 'xícara', value: 'xícara' },
+    { label: 'copo', value: 'copo' },
+    { label: 'concha', value: 'concha' },
+    { label: 'escumadeira', value: 'escumadeira' },
+    { label: 'pedaço', value: 'pedaço' }
   ];
   
-  const [unit, setUnit] = useState(editFood?.unit || 'g');
+  const [unit, setUnit] = useState(editFood?.unit || (selectedFood?.description.toLowerCase().includes('ovo') ? 'unidade' : 'g'));
   const [unitWeightMap, setUnitWeightMap] = useState<Record<string, string>>({});
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
@@ -76,11 +98,11 @@ export function AddFoodModal({
     let defaultAmount = '100';
     let weightForUnit = '';
     
-    if (name.includes('unidade') || name.includes('und')) {
+    if (name.includes('ovo') || name.includes('unidade') || name.includes('und')) {
       defaultUnit = 'unidade';
       defaultAmount = '1';
       const match = food.description.toLowerCase().match(/(\d+)\s*g/);
-      weightForUnit = match ? match[1] : '100';
+      weightForUnit = match ? match[1] : (name.includes('ovo') ? '50' : '100');
     } else if (name.includes('fatia')) {
       defaultUnit = 'fatia';
       defaultAmount = '1';
@@ -91,12 +113,27 @@ export function AddFoodModal({
       defaultAmount = '1';
       const match = food.description.toLowerCase().match(/(\d+)\s*g/);
       weightForUnit = match ? match[1] : '15';
+    } else if (name.includes('colher de cha') || name.includes('colher (cha)')) {
+      defaultUnit = 'colher de chá';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '5';
     } else if (name.includes('xicara') || name.includes('xícara')) {
       defaultUnit = 'xícara';
       defaultAmount = '1';
       const match = food.description.toLowerCase().match(/(\d+)\s*g/);
       weightForUnit = match ? match[1] : '150';
-    } else if (name.includes('ml') || name.includes('litro') || name.includes('suco') || name.includes('leite')) {
+    } else if (name.includes('copo')) {
+      defaultUnit = 'copo';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '200';
+    } else if (name.includes('porcao') || name.includes('porção')) {
+      defaultUnit = 'porção';
+      defaultAmount = '1';
+      const match = food.description.toLowerCase().match(/(\d+)\s*g/);
+      weightForUnit = match ? match[1] : '100';
+    } else if (name.includes('ml') || name.includes('litro') || name.includes('suco') || name.includes('leite') || name.includes('agua') || name.includes('café') || name.includes('cafe')) {
       defaultUnit = 'ml';
       defaultAmount = name.includes('litro') ? '1000' : '200';
     }
@@ -201,7 +238,7 @@ export function AddFoodModal({
           } else {
             // Fetch from Open Food Facts
             try {
-              const offRes = await fetch(`https://world.openfoodfacts.org/api/v0/product/${query.trim()}.json`);
+              const offRes = await fetch(`https://br.openfoodfacts.org/api/v0/product/${query.trim()}.json`);
               if (offRes.ok) {
                 const offData = await offRes.json();
                 if (offData && offData.status === 1 && offData.product) {
@@ -240,11 +277,18 @@ export function AddFoodModal({
           
           combinedResults = [...mappedCache];
 
-          // 2. Open Food Facts Text Search
+                    // 2 & 3. Concurrent Search: Open Food Facts + USDA
           try {
-            const offRes = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&cc=br&page_size=10`);
-            if (offRes.ok) {
-              const offData = await offRes.json();
+            const apiKey = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
+            
+            const [offRes, usdaRes] = await Promise.allSettled([
+              fetch(`https://br.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=30`),
+              fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=15&api_key=${apiKey}`)
+            ]);
+
+            // Process Open Food Facts
+            if (offRes.status === 'fulfilled' && offRes.value.ok) {
+              const offData = await offRes.value.json();
               if (offData.products) {
                 const offFoods = offData.products.filter((p: any) => p.nutriments && p.product_name).map((p: any) => {
                   const nutriments = p.nutriments || {};
@@ -265,30 +309,27 @@ export function AddFoodModal({
                     ]
                   };
                 });
+                
                 for (const f of offFoods) {
-                  if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
+                  if (!combinedResults.find(r => r.description.toLowerCase().trim() === f.description.toLowerCase().trim())) {
                      combinedResults.push(f);
                   }
                 }
               }
             }
-          } catch(e) { /* ignore */ }
 
-          // 3. USDA (Fallback)
-          if (combinedResults.length < 5) {
-             try {
-                const apiKey = (import.meta as any).env?.VITE_USDA_API_KEY || 'DEMO_KEY';
-                const res = await fetch(`https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&pageSize=5&api_key=${apiKey}`);
-                if (res.ok) {
-                  const data = await res.json();
-                  const apiFoods = data.foods || [];
-                  for (const f of apiFoods) {
-                    if (!combinedResults.find(r => normalizeStr(r.description) === normalizeStr(f.description))) {
-                      combinedResults.push(f);
-                    }
-                  }
+            // Process USDA
+            if (usdaRes.status === 'fulfilled' && usdaRes.value.ok) {
+              const data = await usdaRes.value.json();
+              const apiFoods = data.foods || [];
+              for (const f of apiFoods) {
+                if (!combinedResults.find(r => r.description.toLowerCase().trim() === f.description.toLowerCase().trim())) {
+                  combinedResults.push(f);
                 }
-             } catch(e) { console.error("USDA failed", e); }
+              }
+            }
+          } catch (e) {
+            console.error("API Search failed", e);
           }
           
           // 4. Common Foods (Offline baseline)
@@ -544,6 +585,36 @@ export function AddFoodModal({
                 </div>
               )}
 
+              {!isLoading && !query && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold text-m3-on-surface-variant px-1 mb-3">Comidas Comuns</h3>
+                  {STANDARD_FOODS.map((food, i) => (
+                    <motion.div 
+                      initial={{ opacity: 0, y: 15 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: i * 0.04, type: 'spring', stiffness: 300, damping: 24 }}
+                      key={food.fdcId} 
+                      className="relative group"
+                    >
+                      <button
+                        onClick={() => handleSelectFood(food)}
+                        className="w-full bg-m3-surface-container-low text-left p-4 rounded-2xl flex items-center justify-between border border-m3-outline/5 hover:bg-m3-surface-container-high hover:border-m3-primary/20 transition-all focus:outline-none focus:ring-2 focus:ring-m3-primary/50"
+                      >
+                        <div>
+                          <span className="font-bold text-base text-m3-on-background block line-clamp-1">{food.description}</span>
+                          <span className="text-xs font-medium text-m3-on-surface-variant flex items-center gap-1 mt-1">
+                            <span className="inline-block w-2 h-2 rounded-full bg-m3-primary/60"></span> 
+                            {food.foodNutrients.find((n) => n.nutrientName === 'Energy')?.value || 0} kcal / 100g
+                          </span>
+                        </div>
+                        <div className="w-8 h-8 rounded-full bg-m3-surface-container flex items-center justify-center text-m3-on-surface-variant group-hover:bg-m3-primary group-hover:text-m3-on-primary transition-colors">
+                          <Plus size={16} weight="bold" />
+                        </div>
+                      </button>
+                    </motion.div>
+                  ))}
+                </div>
+              )}
               {!isLoading && query && results.map((food, i) => (
                 <motion.div 
                   initial={{ opacity: 0, y: 15 }}
@@ -771,7 +842,7 @@ export function AddFoodModal({
                                     setIsDropdownOpen(false);
                                     // Pre-populate unit weight if not set
                                     if (!unitWeightMap[u.value]) {
-                                      const defaultW = u.value === 'unidade' ? '100' : u.value === 'fatia' ? '30' : u.value === 'colher de sopa' ? '15' : u.value === 'xícara' ? '240' : '';
+                                      const defaultW = u.value === 'unidade' ? '100' : u.value === 'fatia' ? '30' : u.value === 'colher de sopa' ? '15' : u.value === 'xícara' ? '240' : u.value === 'colher de chá' ? '5' : u.value === 'copo' ? '200' : u.value === 'concha' ? '130' : u.value === 'escumadeira' ? '100' : u.value === 'porção' ? '100' : u.value === 'pedaço' ? '50' : '';
                                       if (defaultW) {
                                         setUnitWeightMap(prev => ({ ...prev, [u.value]: defaultW }));
                                       }
@@ -800,7 +871,7 @@ export function AddFoodModal({
                   <label className="text-sm font-medium text-m3-on-surface-variant">Peso por {unit} (g)</label>
                   <input 
                     type="number" 
-                    placeholder={unit === 'unidade' ? '100' : unit === 'fatia' ? '30' : unit === 'colher de sopa' ? '15' : unit === 'xícara' ? '240' : '100'}
+                    placeholder={unit === 'unidade' ? '100' : unit === 'fatia' ? '30' : unit === 'colher de sopa' ? '15' : unit === 'xícara' ? '240' : unit === 'colher de chá' ? '5' : unit === 'copo' ? '200' : unit === 'concha' ? '130' : unit === 'escumadeira' ? '100' : unit === 'porção' ? '100' : unit === 'pedaço' ? '50' : '100'}
                     value={unitWeightMap[unit] || ''}
                     onChange={(e) => setUnitWeightMap(prev => ({...prev, [unit]: e.target.value}))}
                     className="w-20 bg-m3-surface-container px-3 py-1.5 rounded-lg text-sm text-center outline-none focus:ring-1 focus:ring-m3-primary"

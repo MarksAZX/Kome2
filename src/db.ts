@@ -14,6 +14,7 @@ export interface UserProfile {
   foodLayout?: string[];
   foodWidgetSizes?: Record<string, 'small' | 'large'>;
   homeLayout?: string[];
+  statsLayout?: string[];
   homeWidgetSizes?: Record<string, 'small' | 'large'>;
   customMeals?: string[];
   sex?: 'M' | 'F';
@@ -116,7 +117,7 @@ export interface TaskItem {
   profileId: number;
   title: string;
   completed: boolean;
-  category: 'fitness' | 'work' | 'personal';
+  category: 'fitness' | 'work' | 'personal' | 'study';
   timestamp: number;
   dateStr: string;
   order?: number;
