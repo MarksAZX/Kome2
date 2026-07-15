@@ -2,7 +2,11 @@ import { getTodayStr } from "../../lib/date";
 import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner, CaretDown } from "@phosphor-icons/react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState, useEffect } from 'react';
+import { z } from 'zod';
 import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useDebounceValue } from 'usehooks-ts';
+import { useAppStore } from '../../store';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { db } from '../../db';
@@ -12,18 +16,18 @@ import { USDAFood, COMMON_FOODS } from "../../lib/foods";
 
 
 const STANDARD_FOODS: USDAFood[] = [
-  { fdcId: -1, description: 'Ovo de galinha cozido', foodNutrients: [{ nutrientName: 'Energy', value: 155, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 12.6, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 1.1, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 10.6, unitName: 'G' }] },
-  { fdcId: -2, description: 'Ovo de galinha frito', foodNutrients: [{ nutrientName: 'Energy', value: 196, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 13.6, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 1.2, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 14.8, unitName: 'G' }] },
-  { fdcId: -3, description: 'Arroz branco cozido', foodNutrients: [{ nutrientName: 'Energy', value: 130, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 2.7, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 28.2, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.3, unitName: 'G' }] },
-  { fdcId: -4, description: 'Feijão carioca cozido', foodNutrients: [{ nutrientName: 'Energy', value: 76, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 4.8, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 13.6, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.5, unitName: 'G' }] },
-  { fdcId: -5, description: 'Peito de frango grelhado', foodNutrients: [{ nutrientName: 'Energy', value: 165, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 31.0, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 0, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 3.6, unitName: 'G' }] },
-  { fdcId: -6, description: 'Carne bovina moída cozida', foodNutrients: [{ nutrientName: 'Energy', value: 212, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 25.8, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 0, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 11.4, unitName: 'G' }] },
-  { fdcId: -7, description: 'Banana prata', foodNutrients: [{ nutrientName: 'Energy', value: 98, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 1.3, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 26.0, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.1, unitName: 'G' }] },
-  { fdcId: -8, description: 'Maçã Fuji', foodNutrients: [{ nutrientName: 'Energy', value: 52, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 0.3, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 13.8, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.2, unitName: 'G' }] },
-  { fdcId: -9, description: 'Pão francês', foodNutrients: [{ nutrientName: 'Energy', value: 300, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 8.0, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 58.6, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 3.1, unitName: 'G' }] },
-  { fdcId: -10, description: 'Leite integral', foodNutrients: [{ nutrientName: 'Energy', value: 62, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 3.3, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 4.7, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 3.3, unitName: 'G' }] },
-  { fdcId: -11, description: 'Queijo mussarela', foodNutrients: [{ nutrientName: 'Energy', value: 330, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 26.0, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 2.7, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 24.0, unitName: 'G' }] },
-  { fdcId: -12, description: 'Batata inglesa cozida', foodNutrients: [{ nutrientName: 'Energy', value: 87, unitName: 'KCAL' }, { nutrientName: 'Protein', value: 1.9, unitName: 'G' }, { nutrientName: 'Carbohydrate, by difference', value: 20.1, unitName: 'G' }, { nutrientName: 'Total lipid (fat)', value: 0.1, unitName: 'G' }] },
+  { fdcId: -1, description: 'Ovo de galinha cozido', foodNutrients: [{ nutrientName: 'Energy', value: 155 }, { nutrientName: 'Protein', value: 12.6 }, { nutrientName: 'Carbohydrate, by difference', value: 1.1 }, { nutrientName: 'Total lipid (fat)', value: 10.6 }] },
+  { fdcId: -2, description: 'Ovo de galinha frito', foodNutrients: [{ nutrientName: 'Energy', value: 196 }, { nutrientName: 'Protein', value: 13.6 }, { nutrientName: 'Carbohydrate, by difference', value: 1.2 }, { nutrientName: 'Total lipid (fat)', value: 14.8 }] },
+  { fdcId: -3, description: 'Arroz branco cozido', foodNutrients: [{ nutrientName: 'Energy', value: 130 }, { nutrientName: 'Protein', value: 2.7 }, { nutrientName: 'Carbohydrate, by difference', value: 28.2 }, { nutrientName: 'Total lipid (fat)', value: 0.3 }] },
+  { fdcId: -4, description: 'Feijão carioca cozido', foodNutrients: [{ nutrientName: 'Energy', value: 76 }, { nutrientName: 'Protein', value: 4.8 }, { nutrientName: 'Carbohydrate, by difference', value: 13.6 }, { nutrientName: 'Total lipid (fat)', value: 0.5 }] },
+  { fdcId: -5, description: 'Peito de frango grelhado', foodNutrients: [{ nutrientName: 'Energy', value: 165 }, { nutrientName: 'Protein', value: 31.0 }, { nutrientName: 'Carbohydrate, by difference', value: 0 }, { nutrientName: 'Total lipid (fat)', value: 3.6 }] },
+  { fdcId: -6, description: 'Carne bovina moída cozida', foodNutrients: [{ nutrientName: 'Energy', value: 212 }, { nutrientName: 'Protein', value: 25.8 }, { nutrientName: 'Carbohydrate, by difference', value: 0 }, { nutrientName: 'Total lipid (fat)', value: 11.4 }] },
+  { fdcId: -7, description: 'Banana prata', foodNutrients: [{ nutrientName: 'Energy', value: 98 }, { nutrientName: 'Protein', value: 1.3 }, { nutrientName: 'Carbohydrate, by difference', value: 26.0 }, { nutrientName: 'Total lipid (fat)', value: 0.1 }] },
+  { fdcId: -8, description: 'Maçã Fuji', foodNutrients: [{ nutrientName: 'Energy', value: 52 }, { nutrientName: 'Protein', value: 0.3 }, { nutrientName: 'Carbohydrate, by difference', value: 13.8 }, { nutrientName: 'Total lipid (fat)', value: 0.2 }] },
+  { fdcId: -9, description: 'Pão francês', foodNutrients: [{ nutrientName: 'Energy', value: 300 }, { nutrientName: 'Protein', value: 8.0 }, { nutrientName: 'Carbohydrate, by difference', value: 58.6 }, { nutrientName: 'Total lipid (fat)', value: 3.1 }] },
+  { fdcId: -10, description: 'Leite integral', foodNutrients: [{ nutrientName: 'Energy', value: 62 }, { nutrientName: 'Protein', value: 3.3 }, { nutrientName: 'Carbohydrate, by difference', value: 4.7 }, { nutrientName: 'Total lipid (fat)', value: 3.3 }] },
+  { fdcId: -11, description: 'Queijo mussarela', foodNutrients: [{ nutrientName: 'Energy', value: 330 }, { nutrientName: 'Protein', value: 26.0 }, { nutrientName: 'Carbohydrate, by difference', value: 2.7 }, { nutrientName: 'Total lipid (fat)', value: 24.0 }] },
+  { fdcId: -12, description: 'Batata inglesa cozida', foodNutrients: [{ nutrientName: 'Energy', value: 87 }, { nutrientName: 'Protein', value: 1.9 }, { nutrientName: 'Carbohydrate, by difference', value: 20.1 }, { nutrientName: 'Total lipid (fat)', value: 0.1 }] },
 ];
 
 export function AddFoodModal({
@@ -45,6 +49,9 @@ export function AddFoodModal({
   const getNutrientValue = (food: USDAFood, id: number, term: string) => food.foodNutrients.find(n => n.nutrientId === id || n.nutrientName.toLowerCase().includes(term.toLowerCase()))?.value || 0;
 
   const [query, setQuery] = useState("");
+  const [debouncedQuery] = useDebounceValue(query, 500);
+  
+  const { setIsLoadingAPI, isLoadingAPI } = useAppStore();
   const [results, setResults] = useState<USDAFood[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -58,6 +65,15 @@ export function AddFoodModal({
   const [customFoodCarbs, setCustomFoodCarbs] = useState('');
   const [customFoodFat, setCustomFoodFat] = useState('');
   const [customFoodBarcode, setCustomFoodBarcode] = useState('');
+  
+  const CustomFoodSchema = z.object({
+    name: z.string().min(2, "Nome muito curto"),
+    calories: z.number().min(0, "Calorias não podem ser negativas"),
+    protein: z.number().min(0).optional(),
+    carbs: z.number().min(0).optional(),
+    fat: z.number().min(0).optional(),
+  });
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
 
   const [selectedFood, setSelectedFood] = useState<USDAFood | null>(editFood ? {
     fdcId: editFood.id,
@@ -158,7 +174,7 @@ export function AddFoodModal({
 
   const handleScan = async (barcode: string) => {
     setShowScanner(false);
-    setIsLoading(true);
+    setIsLoading(true); setIsLoadingAPI(true);
     setQuery(barcode); // Set query for UI
     try {
       // Check local cache first
@@ -169,7 +185,7 @@ export function AddFoodModal({
           description: cached.description,
           foodNutrients: cached.foodNutrients
         });
-        setIsLoading(false);
+        setIsLoading(false); setIsLoadingAPI(false);
         return;
       }
 
@@ -198,7 +214,7 @@ export function AddFoodModal({
             ]
           };
           setSelectedFood(mappedFood);
-          setIsLoading(false);
+          setIsLoading(false); setIsLoadingAPI(false);
           return;
         }
       }
@@ -207,7 +223,7 @@ export function AddFoodModal({
     }
     
     // If OFF fails to find the product, open the custom food form to let them register it manually!
-    setIsLoading(false);
+    setIsLoading(false); setIsLoadingAPI(false);
     setCustomFoodBarcode(barcode);
     setCustomFoodName('');
     setIsCustomFoodFormOpen(true);
@@ -221,7 +237,7 @@ export function AddFoodModal({
     }
     
     const timeoutId = setTimeout(async () => {
-      setIsLoading(true);
+      setIsLoading(true); setIsLoadingAPI(true);
       try {
         let combinedResults: USDAFood[] = [];
         const isBarcode = /^\d{8,14}$/.test(query.trim());
@@ -345,7 +361,7 @@ export function AddFoodModal({
       } catch (err) {
         console.error("Error fetching USDA foods", err);
       } finally {
-        setIsLoading(false);
+        setIsLoading(false); setIsLoadingAPI(false);
       }
     }, 500);
     

@@ -6,6 +6,7 @@ export interface USDAFood {
     nutrientNumber?: string;
     nutrientName: string;
     value: number;
+    unitName?: string;
   }[];
 }
 

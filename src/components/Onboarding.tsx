@@ -2,6 +2,7 @@ import { getTodayStr } from "../lib/date";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { db } from "../db";
+import { z } from "zod";
 import {
   ArrowRight,
   CaretLeft,
@@ -28,6 +29,14 @@ export function Onboarding({
   const [step, setStep] = useState(1);
 
   // 2. Estado centralizado
+  const BasicInfoSchema = z.object({
+    name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
+    age: z.number().min(10, "Idade mínima é 10 anos").max(120, "Idade inválida"),
+    weight: z.number().min(20, "Peso inválido").max(500, "Peso inválido"),
+    height: z.number().min(50, "Altura inválida").max(300, "Altura inválida"),
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
   const [form, setForm] = useState({
     name: "",
     sex: "M" as "M" | "F",

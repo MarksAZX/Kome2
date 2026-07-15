@@ -10,9 +10,11 @@ export default defineConfig(() => {
       react(), 
       tailwindcss(),
       VitePWA({
+      
         registerType: 'autoUpdate',
         manifest: false, // We're using the manually created manifest in public/
         workbox: {
+        maximumFileSizeToCacheInBytes: 4194304,
           globPatterns: ['**/*.{js,css,html,ico,png,svg}']
         }
       })

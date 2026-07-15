@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useAppStore } from '../store';
 import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { House, ForkKnife, ChartBar, Gear, User, Barbell } from '@phosphor-icons/react';
@@ -13,14 +14,7 @@ import { WorkoutTab } from './tabs/WorkoutTab';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: () => void }) {
-  const [activeTab, setActiveTab] = useState<'home' | 'food' | 'stats' | 'settings' | 'workout'>(() => {
-    const saved = localStorage.getItem(`kome_activeTab_${profileId}`);
-    return (saved as any) || 'home';
-  });
-  
-  useEffect(() => {
-    localStorage.setItem(`kome_activeTab_${profileId}`, activeTab);
-  }, [activeTab, profileId]);
+  const { activeTab, setActiveTab } = useAppStore();
 
   const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId]);
 
@@ -36,6 +30,22 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
         <NavItem icon={<ChartBar size={24} weight={activeTab === 'stats' ? 'fill' : 'regular'} />} label="Status" active={activeTab === 'stats'} onClick={() => setActiveTab('stats')} />
         <NavItem icon={<Gear size={24} weight={activeTab === 'settings' ? 'fill' : 'regular'} />} label="Ajustes" active={activeTab === 'settings'} onClick={() => setActiveTab('settings')} />
       </div>
+
+      
+      {/* Global Loaders */}
+      <AnimatePresence>
+        {useAppStore(s => s.isLoadingAPI || s.isLoadingDB) && (
+          <motion.div
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="absolute top-4 left-1/2 transform -translate-x-1/2 z-[100] bg-m3-surface-container-high border border-m3-outline/20 shadow-lg rounded-full px-4 py-2 flex items-center gap-3"
+          >
+            <div className="w-4 h-4 border-2 border-m3-primary border-t-transparent rounded-full animate-spin"></div>
+            <span className="text-sm font-bold text-m3-on-surface">Processando...</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <div className="flex-1 h-full overflow-y-auto no-scrollbar relative w-full">

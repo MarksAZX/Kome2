@@ -1,22 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
+import { useAppStore } from './store';
 import { ProfileSelector } from './components/ProfileSelector';
 import { Onboarding } from './components/Onboarding';
 import { MainApp } from './components/MainApp';
 
 export default function App() {
-  const [activeProfileId, setActiveProfileId] = useState<number | null>(() => {
-    const saved = localStorage.getItem('kome_activeProfileId');
-    return saved ? parseInt(saved, 10) : null;
-  });
-  const [isCreating, setIsCreating] = useState(false);
-
-  useEffect(() => {
-    if (activeProfileId !== null) {
-      localStorage.setItem('kome_activeProfileId', activeProfileId.toString());
-    } else {
-      localStorage.removeItem('kome_activeProfileId');
-    }
-  }, [activeProfileId]);
+  const { activeProfileId, setActiveProfileId, isCreatingProfile: isCreating, setIsCreatingProfile: setIsCreating } = useAppStore();
 
   useEffect(() => {
     const updateHeight = () => {
