@@ -9,6 +9,7 @@ import { db, UserProfile } from '../../db';
 import { useDispatch } from 'react-redux';
 import { addToast } from '../../redux/slices/uiSlice';
 import { calculateBMR, calculateTDEE, calculateWater } from '../../lib/health';
+import { ImageCropperModal } from '../ui/ImageCropperModal';
 
 const AVATAR_ICONS: Record<string, { icon: ElementType, color: string, bg: string }> = {
   User: { icon: User, color: 'text-blue-500', bg: 'bg-blue-500/10' },
@@ -28,6 +29,9 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   
+  const [cropperOpen, setCropperOpen] = useState(false);
+  const [rawImageSrc, setRawImageSrc] = useState<string | null>(null);
+
   const [name, setName] = useState(profile.name);
   const [weight, setWeight] = useState(profile.weight?.toString() || '');
   const [height, setHeight] = useState(profile.height?.toString() || '');
@@ -83,11 +87,46 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
-        setAvatarUrl(reader.result as string);
-        setAvatarType('file');
+        setRawImageSrc(reader.result as string);
+        setCropperOpen(true);
       };
       reader.readAsDataURL(file);
+      e.target.value = '';
     }
+  };
+
+  const handleCropConfirm = (croppedDataUrl: string) => {
+    setAvatarUrl(croppedDataUrl);
+    setAvatarType('file');
+    setCropperOpen(false);
+    dispatch(addToast({ message: 'Foto recortada com sucesso!', type: 'success' }));
+  };
+
+  const handleCancelEdit = () => {
+    setName(profile.name);
+    setWeight(profile.weight?.toString() || '');
+    setHeight(profile.height?.toString() || '');
+    setGoalCalories(profile.goalCalories?.toString() || '');
+    setGoalWater(profile.goalWater?.toString() || '');
+    setSex(profile.sex || 'M');
+    setAge(profile.age?.toString() || '25');
+    setFrequency(profile.frequency?.toString() || '3');
+    setAutoCalculateWater(profile.autoCalculateWater ?? true);
+    setCustomCupSize(profile.customCupSize?.toString() || '');
+    setAvatarType(profile.avatarUrl ? 'file' : 'icon');
+    setAvatarUrl(profile.avatarUrl || '');
+    setSelectedIcon(profile.iconName || 'User');
+    setUnitWeight(profile.unitWeight || 'kg');
+    setUnitHeight(profile.unitHeight || 'cm');
+    setGoalProtein(profile.goalProtein?.toString() || '');
+    setGoalCarbs(profile.goalCarbs?.toString() || '');
+    setGoalFat(profile.goalFat?.toString() || '');
+    setTargetWeight(profile.targetWeight?.toString() || '');
+    setGoalCaloriesRest(profile.goalCaloriesRest?.toString() || '');
+    setGoalProteinRest(profile.goalProteinRest?.toString() || '');
+    setGoalCarbsRest(profile.goalCarbsRest?.toString() || '');
+    setGoalFatRest(profile.goalFatRest?.toString() || '');
+    setIsEditing(false);
   };
 
   const handleSave = async () => {
@@ -191,7 +230,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
               <h3 className="text-lg font-bold text-m3-on-background">Editar Perfil</h3>
               <div className="flex gap-2">
                 <button 
-                  onClick={() => setIsEditing(false)}
+                  onClick={handleCancelEdit}
                   className="px-4 py-2 bg-m3-surface-container-high text-m3-on-surface-variant hover:text-m3-on-surface font-bold rounded-full text-xs transition-colors"
                 >
                   Cancelar
@@ -481,6 +520,14 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         )}
       </div>
 
+      {rawImageSrc && (
+        <ImageCropperModal
+          imageSrc={rawImageSrc}
+          isOpen={cropperOpen}
+          onClose={() => setCropperOpen(false)}
+          onConfirm={handleCropConfirm}
+        />
+      )}
     </div>
   );
 }
