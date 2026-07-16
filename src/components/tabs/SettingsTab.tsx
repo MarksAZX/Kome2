@@ -6,6 +6,8 @@ import type { ElementType } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, UserProfile } from '../../db';
+import { useDispatch } from 'react-redux';
+import { addToast } from '../../redux/slices/uiSlice';
 import { calculateBMR, calculateTDEE, calculateWater } from '../../lib/health';
 
 const AVATAR_ICONS: Record<string, { icon: ElementType, color: string, bg: string }> = {
@@ -22,6 +24,7 @@ const AVATAR_ICONS: Record<string, { icon: ElementType, color: string, bg: strin
 };
 
 export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLogout: () => void }) {
+  const dispatch = useDispatch();
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   

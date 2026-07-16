@@ -3,6 +3,7 @@ import { useAppStore } from './store';
 import { ProfileSelector } from './components/ProfileSelector';
 import { Onboarding } from './components/Onboarding';
 import { MainApp } from './components/MainApp';
+import { ToastProvider } from './components/ui/ToastProvider';
 
 export default function App() {
   const { activeProfileId, setActiveProfileId, isCreatingProfile: isCreating, setIsCreatingProfile: setIsCreating } = useAppStore();
@@ -51,7 +52,7 @@ export default function App() {
   return (
     <div className="h-full w-full bg-m3-background flex items-center justify-center overflow-hidden">
       <div className="w-full max-w-7xl h-full bg-m3-background relative overflow-hidden flex flex-col mx-auto">
-        <div id="portal-root" className="absolute inset-0 pointer-events-none z-[100] [&>*]:pointer-events-auto"></div>
+        <ToastProvider />
         {activeProfileId !== null ? (
           <MainApp profileId={activeProfileId} onLogout={() => setActiveProfileId(null)} />
         ) : isCreating ? (

@@ -15,6 +15,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: () => void }) {
   const { activeTab, setActiveTab } = useAppStore();
+  const isLoadingAny = useAppStore(s => s.isLoadingAPI || s.isLoadingDB);
 
   const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId]);
 
@@ -34,7 +35,7 @@ export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: 
       
       {/* Global Loaders */}
       <AnimatePresence>
-        {useAppStore(s => s.isLoadingAPI || s.isLoadingDB) && (
+        {isLoadingAny && (
           <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
