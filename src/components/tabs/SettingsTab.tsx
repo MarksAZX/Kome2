@@ -1,5 +1,5 @@
 import { getTodayStr } from "../../lib/date";
-import { SignOut, User, Timer, ImageSquare, FloppyDisk, CaretRight, Alien, Cat, Dog, Robot, Smiley, Ghost, Star, Flower, Fire, UploadSimple, X, ArrowLeft, Trash, Camera } from "@phosphor-icons/react";
+import { SignOut, User, Timer, ImageSquare, FloppyDisk, CaretRight, Alien, Cat, Dog, Robot, Smiley, Ghost, Star, Flower, Fire, UploadSimple, X, ArrowLeft, Trash, Camera, ArrowsClockwise, Info, ShieldCheck } from "@phosphor-icons/react";
 import { exportDB, importInto } from "dexie-export-import";
 import { useState, useRef } from 'react';
 import type { ElementType } from 'react';
@@ -430,7 +430,10 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
           </div>
         )}
       </div>
-      <div className="bg-m3-surface-container p-5 shadow-sm border border-m3-outline/5">
+
+
+
+      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-xl font-bold text-m3-on-background mb-1">Notificações</h2>
@@ -445,11 +448,43 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
         </div>
       </div>
 
-      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5">
-        <h2 className="text-xl font-bold text-m3-on-background mb-2">Dados e Backup</h2>
-        <p className="text-sm font-medium text-m3-on-surface-variant mb-6">Mantenha seus dados seguros exportando um backup completo. Você pode importar este arquivo mais tarde.</p>
+      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-green-500/10 rounded-2xl text-green-400">
+              <ArrowsClockwise size={24} weight="duotone" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-m3-on-background">Sincronização Offline</h2>
+              <p className="text-xs font-medium text-m3-on-surface-variant">Banco de Dados Local e Portabilidade</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-1.5 bg-green-500/10 text-green-400 px-3 py-1 rounded-full border border-green-500/20 text-[10px] font-black uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+            100% Offline
+          </div>
+        </div>
+
+        <div className="bg-m3-surface p-4 rounded-2xl border border-m3-outline/5 space-y-3">
+          <div className="flex gap-2.5 items-start text-xs text-m3-on-surface-variant leading-relaxed">
+            <Info size={18} weight="fill" className="text-m3-primary shrink-0 mt-0.5" />
+            <p>
+              Todos os seus registros são salvos instantaneamente no armazenamento seguro do seu navegador. 
+              Isso garante que o aplicativo funcione perfeitamente na academia, mesmo se você estiver sem conexão de internet.
+            </p>
+          </div>
+          
+          <div className="flex gap-2.5 items-start text-xs text-m3-on-surface-variant leading-relaxed">
+            <ShieldCheck size={18} weight="fill" className="text-green-500 shrink-0 mt-0.5" />
+            <p>
+              <strong>Como transferir dados?</strong> Para sincronizar suas informações com outro celular, computador ou navegador, 
+              basta <strong>exportar o arquivo</strong> abaixo e depois <strong>importá-lo</strong> no outro aparelho.
+            </p>
+          </div>
+        </div>
         
-        <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <button 
             onClick={async () => {
               try {
@@ -457,20 +492,21 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `kome_backup_${getTodayStr()}.json`;
+                a.download = `kome_sinc_offline_${getTodayStr()}.json`;
                 a.click();
+                dispatch(addToast({ message: 'Arquivo de sincronização gerado com sucesso!', type: 'success' }));
               } catch(e) {
                 console.error(e);
-                alert('Erro ao exportar dados.');
+                dispatch(addToast({ message: 'Erro ao gerar arquivo de sincronização.', type: 'error' }));
               }
             }}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-m3-primary/10 text-m3-primary rounded-2xl font-bold hover:bg-m3-primary hover:text-m3-on-primary transition-colors"
+            className="flex items-center justify-center gap-2 py-3.5 bg-m3-primary text-m3-on-primary rounded-2xl font-bold text-xs hover:opacity-90 active:scale-95 transition-all shadow-sm cursor-pointer"
           >
-            <FloppyDisk size={20} weight="bold" /> Exportar Backup
+            <FloppyDisk size={18} weight="bold" /> Exportar Dados (Sincronizar)
           </button>
           
-          <label className="w-full flex items-center justify-center gap-2 py-3.5 bg-m3-surface-container-high text-m3-on-surface rounded-2xl font-bold hover:bg-m3-surface-container-highest transition-colors cursor-pointer border border-m3-outline/10">
-            <UploadSimple size={20} weight="bold" /> Importar Backup
+          <label className="flex items-center justify-center gap-2 py-3.5 bg-m3-surface-container-high text-m3-on-surface rounded-2xl font-bold text-xs hover:bg-m3-surface-container-highest transition-colors cursor-pointer border border-m3-outline/10 active:scale-95">
+            <UploadSimple size={18} weight="bold" /> Importar Dados (Restaurar)
             <input 
               type="file" 
               accept=".json"
@@ -480,11 +516,13 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
                 if (!file) return;
                 try {
                   await importInto(db, file, { clearTablesBeforeImport: true });
-                  alert('Backup restaurado com sucesso! O aplicativo será recarregado.');
-                  window.location.reload();
+                  dispatch(addToast({ message: 'Dados sincronizados com sucesso!', type: 'success' }));
+                  setTimeout(() => {
+                    window.location.reload();
+                  }, 1000);
                 } catch(err) {
                   console.error(err);
-                  alert('Erro ao importar backup. Arquivo inválido.');
+                  dispatch(addToast({ message: 'Erro ao ler arquivo. Certifique-se de que é um arquivo .json válido.', type: 'error' }));
                 }
               }}
             />

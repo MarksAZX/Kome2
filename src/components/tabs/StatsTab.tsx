@@ -19,7 +19,8 @@ import {
   EyeSlash,
   CaretUp,
   CaretDown,
-  ArrowsOut
+  ArrowsOut,
+  Barbell
 } from "@phosphor-icons/react";
 import { 
   AreaChart,
@@ -34,13 +35,15 @@ import { calculateDailyPoints, isValidStreakDay } from "../../lib/health";
 import { motion, AnimatePresence } from "motion/react";
 import { createPortal } from "react-dom";
 
-const DEFAULT_STATS_LAYOUT = ["summary", "achievements", "activity", "history", "measurements", "profile"];
+const DEFAULT_STATS_LAYOUT = ["summary", "workout_stats", "achievements", "activity", "history", "measurements", "profile"];
 
 export function StatsTab({ profile }: { profile: UserProfile }) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [chartType, setChartType] = useState<"calories" | "water" | "weight">("calories");
   const [chartDays, setChartDays] = useState<7 | 15 | 30>(7);
   const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
+  const [selectedExercise, setSelectedExercise] = useState<string>("all");
+  const [statsMetric, setStatsMetric] = useState<"volume" | "maxWeight">("volume");
 
   const activeLayout = profile.statsLayout || DEFAULT_STATS_LAYOUT;
 
@@ -50,6 +53,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   const tasks = useLiveQuery(() => db.tasks.where("profileId").equals(profile.id!).toArray(), [profile.id]);
   const measurementLogs = useLiveQuery(() => db.measurementLogs.where("profileId").equals(profile.id!).reverse().sortBy("timestamp"), [profile.id]);
   const weightLogs = useLiveQuery(() => db.weightLogs.where('profileId').equals(profile.id!).toArray(), [profile.id]);
+  const exerciseLogs = useLiveQuery(() => db.exerciseLogs.where('profileId').equals(profile.id!).toArray(), [profile.id]);
 
   const todayFoods = foods?.filter((f) => f.dateStr === todayStr) || [];
   const todayWaterLogs = waterLogs?.filter((w) => w.dateStr === todayStr) || [];
@@ -319,6 +323,163 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
       </div>
   );
 
+  const getWorkoutChartData = () => {
+    if (!exerciseLogs || exerciseLogs.length === 0) return [];
+
+    const weeksData = [];
+    const now = new Date();
+    
+    for (let w = 3; w >= 0; w--) {
+      const startDay = new Date();
+      startDay.setDate(now.getDate() - (7 * w + 6));
+      startDay.setHours(0,0,0,0);
+      
+      const endDay = new Date();
+      endDay.setDate(now.getDate() - (7 * w));
+      endDay.setHours(23,59,59,999);
+      
+      const weekLogs = exerciseLogs.filter(log => {
+        const logDate = new Date(log.dateStr + "T12:00:00");
+        return logDate >= startDay && logDate <= endDay;
+      });
+
+      const filteredLogs = selectedExercise === "all" 
+        ? weekLogs 
+        : weekLogs.filter(log => log.exerciseName.toLowerCase() === selectedExercise.toLowerCase());
+
+      let val = 0;
+      if (statsMetric === "volume") {
+        val = filteredLogs.reduce((acc, log) => {
+          return acc + log.sets.reduce((setAcc, set) => {
+            const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
+            return setAcc + (effectiveW * (set.reps || 0));
+          }, 0);
+        }, 0);
+      } else {
+        const weights = filteredLogs.flatMap(log => 
+          log.sets.map(set => set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0))
+        );
+        val = weights.length > 0 ? Math.max(...weights) : 0;
+      }
+
+      const label = `Sem. ${4 - w}`;
+      const rangeLabel = `${startDay.toLocaleDateString("pt-BR", { day: "numeric", month: "numeric" })} - ${endDay.toLocaleDateString("pt-BR", { day: "numeric", month: "numeric" })}`;
+
+      weeksData.push({
+        label,
+        rangeLabel,
+        value: val
+      });
+    }
+    return weeksData;
+  };
+
+  const WidgetWorkoutStats = () => {
+    const uniqueExercises = Array.from(new Set(exerciseLogs?.map(l => l.exerciseName) || [])).sort();
+    const chartData = getWorkoutChartData();
+    const hasData = chartData.some(d => d.value > 0);
+
+    return (
+      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-m3-on-surface-variant">
+              <Barbell size={20} weight="fill" className="text-emerald-500" />
+              <span className="font-bold text-base text-m3-on-surface">Evolução do Treino (4 Semanas)</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-m3-on-surface-variant uppercase tracking-wider px-1">Selecione o Exercício</label>
+              <select 
+                value={selectedExercise} 
+                onChange={e => {
+                  const val = e.target.value;
+                  setSelectedExercise(val);
+                  if (val === "all") {
+                    setStatsMetric("volume");
+                  }
+                }} 
+                className="bg-m3-surface-container-low px-3 py-2.5 rounded-xl border border-m3-outline/10 text-xs font-bold text-m3-on-surface outline-none cursor-pointer"
+              >
+                <option value="all">Todos os Exercícios (Volume Geral)</option>
+                {uniqueExercises.map(ex => (
+                  <option key={ex} value={ex}>{ex}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1 bg-m3-surface-container-low p-1 rounded-xl border border-m3-outline/5 text-[10px] font-bold">
+              <button 
+                type="button"
+                onClick={() => setStatsMetric("volume")} 
+                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  statsMetric === "volume" 
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-black' 
+                    : 'text-m3-on-surface-variant'
+                }`}
+              >
+                <Target size={14} /> Volume de Treino
+              </button>
+              <button 
+                type="button"
+                disabled={selectedExercise === "all"}
+                onClick={() => setStatsMetric("maxWeight")} 
+                className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  statsMetric === "maxWeight" 
+                    ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-black' 
+                    : 'text-m3-on-surface-variant'
+                }`}
+                title={selectedExercise === "all" ? "Selecione um exercício específico para ver a Carga Máxima" : ""}
+              >
+                <TrendUp size={14} /> Carga Máxima
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="h-44 w-full flex items-center justify-center relative">
+          {!hasData ? (
+            <div className="text-center py-6">
+              <p className="text-xs font-bold text-m3-on-surface-variant/60">Sem dados de treino para o período.</p>
+              <p className="text-[10px] text-m3-on-surface-variant/40 mt-1">Registre treinos para visualizar o progresso.</p>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData}>
+                <defs>
+                  <linearGradient id="workoutChartGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="label" stroke="#8e9285" fontSize={10} tickLine={false} axisLine={false} />
+                <YAxis stroke="#8e9285" fontSize={10} tickLine={false} axisLine={false} hide domain={['dataMin - 10', 'dataMax + 10']} />
+                <Tooltip content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    const unit = statsMetric === "volume" ? " kg (Vol)" : " kg (Carga)";
+                    return (
+                      <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-xl p-2.5 shadow-md text-xs font-bold">
+                        <p className="text-m3-on-surface-variant mb-0.5">{data.rangeLabel}</p>
+                        <p className="text-sm text-emerald-400">
+                          {payload[0].value}{unit}
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                }} />
+                <Area type="monotone" dataKey="value" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#workoutChartGradient)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const WidgetHistory = () => (
       <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
         <div className="flex flex-col gap-3">
@@ -423,6 +584,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
             return (
               <motion.div key={widgetId} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} transition={{ type: "spring", stiffness: 300, damping: 30 }}>
                 {widgetId === "summary" && <WidgetSummary />}
+                {widgetId === "workout_stats" && <WidgetWorkoutStats />}
                 {widgetId === "achievements" && <WidgetAchievements />}
                 {widgetId === "activity" && <WidgetActivity />}
                 {widgetId === "history" && <WidgetHistory />}
@@ -459,6 +621,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                     const isLast = activeIndex === activeLayout.length - 1;
                     const labels: Record<string, { label: string, icon: any, color: string }> = {
                       summary: { label: "Resumo", icon: Fire, color: "text-orange-500" },
+                      workout_stats: { label: "Evolução do Treino", icon: Barbell, color: "text-emerald-500" },
                       achievements: { label: "Conquistas", icon: Medal, color: "text-yellow-500" },
                       activity: { label: "Atividade", icon: CalendarCheck, color: "text-m3-primary" },
                       history: { label: "Histórico", icon: TrendUp, color: "text-blue-500" },

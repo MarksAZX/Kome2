@@ -1,31 +1,31 @@
 export const EXERCISE_CATEGORIES = [
   {
     name: 'Peito',
-    exercises: ['Supino Reto', 'Supino Inclinado', 'Crucifixo', 'Peck Deck', 'Cross Over', 'Flexão de Braço']
+    exercises: ['Supino Reto', 'Supino Inclinado', 'Supino com Halteres', 'Peck Deck', 'Cross Over', 'Flexão de Braço', 'Crucifixo Reto', 'Dips (Paralelas)', 'Supino Declinado']
   },
   {
     name: 'Costas',
-    exercises: ['Puxada Frontal', 'Remada Curvada', 'Remada Baixa', 'Pull Down', 'Barra Fixa', 'Pullover']
+    exercises: ['Puxada Frontal', 'Remada Curvada', 'Remada Baixa', 'Pull Down', 'Barra Fixa', 'Pullover', 'Levantamento Terra', 'Remada Serrote (Unilateral)', 'Remada Cavalinho']
   },
   {
     name: 'Pernas',
-    exercises: ['Agachamento Livre', 'Leg Press', 'Cadeira Extensora', 'Mesa Flexora', 'Cadeira Flexora', 'Panturrilha Sentado', 'Panturrilha em Pé', 'Stiff', 'Passada']
+    exercises: ['Agachamento Livre', 'Leg Press', 'Cadeira Extensora', 'Mesa Flexora', 'Cadeira Flexora', 'Agachamento Búlgaro', 'Elevação Pélvica', 'Stiff', 'Passada (Afundo)', 'Agachamento Hack', 'Cadeira Abdutora', 'Cadeira Adutora', 'Panturrilha Sentado', 'Panturrilha em Pé']
   },
   {
     name: 'Ombros',
-    exercises: ['Desenvolvimento com Halteres', 'Desenvolvimento Barra', 'Elevação Lateral', 'Elevação Frontal', 'Crucifixo Inverso', 'Encolhimento']
+    exercises: ['Desenvolvimento com Halteres', 'Desenvolvimento Barra', 'Elevação Lateral', 'Elevação Frontal', 'Crucifixo Inverso', 'Face Pull', 'Elevação Lateral Polia', 'Arnold Press', 'Encolhimento']
   },
   {
     name: 'Bíceps',
-    exercises: ['Rosca Direta', 'Rosca Alternada', 'Rosca Scott', 'Rosca Concentrada', 'Rosca Martelo']
+    exercises: ['Rosca Direta', 'Rosca Alternada', 'Rosca Scott', 'Rosca Concentrada', 'Rosca Martelo', 'Rosca Inclinada Halteres', 'Rosca Spider', 'Rosca Inversa']
   },
   {
     name: 'Tríceps',
-    exercises: ['Tríceps Pulley', 'Tríceps Corda', 'Tríceps Testa', 'Tríceps Francês', 'Mergulho']
+    exercises: ['Tríceps Pulley', 'Tríceps Corda', 'Tríceps Testa', 'Tríceps Francês', 'Mergulho', 'Tríceps Coice', 'Tríceps Banco', 'Tríceps Unilateral Polia']
   },
   {
     name: 'Abdômen',
-    exercises: ['Abdominal Supra', 'Abdominal Infra', 'Prancha', 'Abdominal Oblíquo', 'Russian Twist']
+    exercises: ['Abdominal Supra', 'Abdominal Infra', 'Prancha', 'Abdominal Oblíquo', 'Russian Twist', 'Abdominal na Polia', 'Elevação de Pernas Suspenso', 'Abdominal Roda']
   }
 ];
 
