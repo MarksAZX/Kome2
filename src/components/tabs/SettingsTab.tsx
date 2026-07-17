@@ -10,6 +10,7 @@ import { useDispatch } from 'react-redux';
 import { addToast, setGlobalError } from '../../redux/slices/uiSlice';
 import { calculateBMR, calculateTDEE, calculateWater } from '../../lib/health';
 import { ImageCropperModal } from '../ui/ImageCropperModal';
+import { ConfirmDialog } from '../ui/Dialogs';
 import { AVATAR_ICONS } from '../../lib/utils';
 
 function Accordion({ title, icon: Icon, isOpen, onToggle, children }: any) {
@@ -85,6 +86,12 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
   const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl || '');
   const [selectedIcon, setSelectedIcon] = useState(profile.iconName || 'User');
   const [notificationsEnabled, setNotificationsEnabled] = useState(profile.notificationsEnabled || false);
+
+  // Custom confirmation dialog states
+  const [showLogoutDialog, setShowLogoutDialog] = useState(false);
+  const [showDeleteAccountDialog, setShowDeleteAccountDialog] = useState(false);
+  const [showResetDataDialog, setShowResetDataDialog] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const handleUpdate = (field: string, value: any) => setFormData(p => ({ ...p, [field]: value }));
 
@@ -176,6 +183,55 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
     }
   };
 
+  const handleLogout = () => {
+    signOut(auth);
+    onLogout();
+    setShowLogoutDialog(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    setIsDeletingAccount(true);
+    try {
+      const user = auth.currentUser;
+      if (user) {
+        try {
+          await db.delete();
+        } catch (dbErr: any) {
+          console.warn("Could not delete some documents, continuing to delete account:", dbErr);
+        }
+        await deleteUser(user);
+        signOut(auth);
+        onLogout();
+        dispatch(addToast({ message: "Sua conta e dados foram excluídos com sucesso.", type: "success" }));
+      } else {
+        dispatch(setGlobalError({
+          title: "Usuário não encontrado",
+          message: "Não foi possível localizar o usuário ativo para exclusão."
+        }));
+      }
+    } catch(e: any) {
+      console.error("Error deleting account:", e);
+      let errorMessage = "Erro ao deletar conta. ";
+      if (e.code === 'auth/requires-recent-login') {
+        errorMessage += "Por motivos de segurança, esta operação requer autenticação recente. Por favor, saia da sua conta, faça login novamente e repita a operação.";
+      } else {
+        errorMessage += e.message || "Tente novamente mais tarde.";
+      }
+      dispatch(setGlobalError({
+        title: "Erro ao Deletar Conta",
+        message: errorMessage
+      }));
+    } finally {
+      setIsDeletingAccount(false);
+      setShowDeleteAccountDialog(false);
+    }
+  };
+
+  const handleResetData = async () => {
+    await db.delete();
+    window.location.reload();
+  };
+
   const ActiveIconConfig = AVATAR_ICONS[selectedIcon] || AVATAR_ICONS.User;
   const ActiveIcon = ActiveIconConfig.icon;
 
@@ -210,53 +266,13 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
             Alterar Senha
           </button>
           <button 
-            onClick={() => {
-              signOut(auth);
-              onLogout();
-            }}
-            className="w-full py-3.5 bg-m3-surface-container-high text-m3-on-surface font-bold rounded-2xl"
+            onClick={() => setShowLogoutDialog(true)}
+            className="w-full py-3.5 bg-m3-surface-container-high text-m3-on-surface font-bold rounded-2xl hover:bg-m3-surface-container-highest transition-colors"
           >
             Sair da Conta
           </button>
           <button 
-            onClick={async () => {
-              if (confirm("Tem certeza que deseja deletar sua conta? Esta ação não pode ser desfeita e todos os seus dados serão perdidos de forma permanente.")) {
-                try {
-                  const user = auth.currentUser;
-                  if (user) {
-                    // Try to delete their database records first
-                    try {
-                      await db.delete();
-                    } catch (dbErr: any) {
-                      console.warn("Could not delete some documents, continuing to delete account:", dbErr);
-                    }
-                    
-                    // Proceed to delete the user authentication record
-                    await deleteUser(user);
-                    signOut(auth);
-                    onLogout();
-                    dispatch(addToast({ message: "Sua conta e dados foram excluídos com sucesso.", type: "success" }));
-                  } else {
-                    dispatch(setGlobalError({
-                      title: "Usuário não encontrado",
-                      message: "Não foi possível localizar o usuário ativo para exclusão."
-                    }));
-                  }
-                } catch(e: any) {
-                  console.error("Error deleting account:", e);
-                  let errorMessage = "Erro ao deletar conta. ";
-                  if (e.code === 'auth/requires-recent-login') {
-                    errorMessage += "Por motivos de segurança, esta operação requer autenticação recente. Por favor, saia da sua conta, faça login novamente e repita a operação.";
-                  } else {
-                    errorMessage += e.message || "Tente novamente mais tarde.";
-                  }
-                  dispatch(setGlobalError({
-                    title: "Erro ao Deletar Conta",
-                    message: errorMessage
-                  }));
-                }
-              }
-            }}
+            onClick={() => setShowDeleteAccountDialog(true)}
             className="w-full py-3.5 bg-m3-error/10 text-m3-error font-bold rounded-2xl hover:bg-m3-error/15 transition-all active:scale-95 cursor-pointer"
           >
             Deletar Conta
@@ -400,12 +416,7 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
             Seus dados estão protegidos. Caso deseje apagar permanentemente suas informações ou reiniciar a conta, clique no botão abaixo.
           </p>
           <button 
-            onClick={async () => {
-              if (confirm("Tem certeza absoluta? Todos os seus dados serão apagados permanentemente!")) {
-                await db.delete();
-                window.location.reload();
-              }
-            }}
+            onClick={() => setShowResetDataDialog(true)}
             className="w-full flex items-center justify-center gap-2 py-3.5 bg-m3-error/10 text-m3-error font-bold rounded-2xl hover:bg-m3-error/20 transition-colors"
           >
             <Trash size={18} weight="bold" /> Apagar Todos os Dados
@@ -437,6 +448,41 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
           onConfirm={handleCropConfirm}
         />
       )}
+
+      {/* Logout Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showLogoutDialog}
+        title="Sair da Conta?"
+        message="Tem certeza que deseja sair da sua conta? Você poderá entrar novamente a qualquer momento com seus dados salvos."
+        confirmText="Sair"
+        cancelText="Voltar"
+        onConfirm={handleLogout}
+        onCancel={() => setShowLogoutDialog(false)}
+      />
+
+      {/* Delete Account Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showDeleteAccountDialog}
+        title="Deletar Conta Permanentemente?"
+        message="Esta ação é irreversível. Todos os seus dados de treinos, histórico de alimentação, consumo de água e metas na nuvem serão excluídos para sempre."
+        confirmText={isDeletingAccount ? "Deletando..." : "Deletar Conta"}
+        cancelText="Cancelar"
+        onConfirm={handleDeleteAccount}
+        onCancel={() => setShowDeleteAccountDialog(false)}
+        isDestructive={true}
+      />
+
+      {/* Reset Local/Cloud Data Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showResetDataDialog}
+        title="Apagar Todos os Dados?"
+        message="Tem certeza absoluta? Todos os seus registros e históricos salvos serão removidos permanentemente. Esta ação não poderá ser desfeita."
+        confirmText="Apagar Tudo"
+        cancelText="Cancelar"
+        onConfirm={handleResetData}
+        onCancel={() => setShowResetDataDialog(false)}
+        isDestructive={true}
+      />
     </div>
   );
 }

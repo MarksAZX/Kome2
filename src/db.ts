@@ -428,18 +428,36 @@ class FakeDexie {
   }
 
   async delete() {
-    await this.profiles.clear();
-    await this.foods.clear();
-    await this.waterLogs.clear();
-    await this.tasks.clear();
-    await this.sessions.clear();
-    await this.workoutTemplates.clear();
-    await this.templates.clear();
-    await this.weightLogs.clear();
-    await this.measurementLogs.clear();
-    await this.exerciseLogs.clear();
-    await this.dailyStatuses.clear();
-    await this.foodCache.clear();
+    const currentUid = auth.currentUser?.uid;
+    if (currentUid) {
+      try {
+        await this.profiles.delete(currentUid);
+      } catch (err) {
+        console.error("Erro ao deletar perfil do usuário:", err);
+      }
+    }
+
+    const tablesToClear = [
+      this.foods,
+      this.waterLogs,
+      this.tasks,
+      this.sessions,
+      this.workoutTemplates,
+      this.templates,
+      this.weightLogs,
+      this.measurementLogs,
+      this.exerciseLogs,
+      this.dailyStatuses,
+      this.foodCache
+    ];
+
+    for (const table of tablesToClear) {
+      try {
+        await table.clear();
+      } catch (err) {
+        console.error(`Erro ao limpar tabela ${table.name}:`, err);
+      }
+    }
   }
 
   async wipeFullDatabase() {

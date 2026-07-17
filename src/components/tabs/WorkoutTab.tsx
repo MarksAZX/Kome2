@@ -85,7 +85,9 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     setIsLoadingLeaderboard(true);
     try {
       const profilesSnap = await getDocs(collection(firestore, 'users'));
-      let profilesData = profilesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      let profilesData = profilesSnap.docs
+        .map(doc => ({ id: doc.id, ...doc.data() as any }))
+        .filter(p => p && p.name && !p.isDeleted);
 
       // Seed realistic competing gym users if database is empty/has only the current user
       if (profilesData.length <= 1) {
