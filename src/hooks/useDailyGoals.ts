@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from './useLiveQuery';
 import { db, UserProfile } from '../db';
 import { getTodayStr } from '../lib/date';
 
@@ -6,7 +6,7 @@ export function useDailyGoals(profile: UserProfile | null) {
   const today = getTodayStr();
   
   const dailyStatus = useLiveQuery(
-    () => profile ? db.dailyStatuses.where('dateStr').equals(today).and(d => d.profileId === profile.id).first() : undefined,
+    () => profile ? db.dailyStatuses.where('dateStr').equals(today).and((d: any) => d.profileId === profile.id).first() : undefined,
     [profile?.id, today]
   );
   

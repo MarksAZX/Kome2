@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { X, Plus, Trash } from '@phosphor-icons/react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -18,7 +17,7 @@ export function AddWorkoutTemplateModal({
   isOpen: boolean;
   onClose: () => void;
   profile?: any;
-  profileId?: number;
+  profileId?: string | number;
 }) {
     const TemplateSchema = z.object({
     name: z.string().min(1, "Nome do treino obrigatório"),

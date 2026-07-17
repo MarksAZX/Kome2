@@ -1,4 +1,4 @@
-package com.kome.app;
+package com.komedev.kome_;
 
 import com.getcapacitor.BridgeActivity;
 

@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen bg-m3-background flex items-center justify-center p-4">
-          <div className="bg-m3-surface-container rounded-3xl p-8 max-w-md w-full text-center space-y-4 shadow-lg border border-m3-error/20">
+          <div className="bg-m3-surface-container rounded-2xl p-8 max-w-md w-full text-center space-y-4 shadow-lg border border-m3-error/20">
             <WarningCircle size={48} className="mx-auto text-m3-error" weight="duotone" />
             <h1 className="text-2xl font-bold text-m3-on-background tracking-tight">Opa, algo deu errado</h1>
             <p className="text-m3-on-surface-variant">

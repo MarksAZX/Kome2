@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
 import { useAppStore } from '../store';
 import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { House, ForkKnife, ChartBar, Gear, User, Barbell } from '@phosphor-icons/react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { House, ForkKnife, ChartBar, Gear, Barbell } from '@phosphor-icons/react';
+import { useLiveQuery } from '../hooks/useLiveQuery';
 import { db } from '../db';
 import { cn } from '../lib/utils';
 import { HomeTab } from './tabs/HomeTab';
@@ -11,15 +10,20 @@ import { FoodTab } from './tabs/FoodTab';
 import { StatsTab } from './tabs/StatsTab';
 import { SettingsTab } from './tabs/SettingsTab';
 import { WorkoutTab } from './tabs/WorkoutTab';
+import { OnboardingScreen } from './OnboardingScreen';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
-export function MainApp({ profileId, onLogout }: { profileId: number, onLogout: () => void }) {
+export function MainApp({ profileId, onLogout }: { profileId: string, onLogout: () => void }) {
   const { activeTab, setActiveTab } = useAppStore();
   const isLoadingAny = useAppStore(s => s.isLoadingAPI || s.isLoadingDB);
 
   const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId]);
 
   if (!profile) return null;
+
+  if (!profile.onboardingCompleted) {
+    return <OnboardingScreen profile={profile} onComplete={() => {}} />;
+  }
 
   return (
     <div className="flex flex-col-reverse md:flex-row h-full w-full bg-m3-background overflow-hidden relative">

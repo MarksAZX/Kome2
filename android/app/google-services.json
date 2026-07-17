@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "523375020238",
+    "project_id": "komo-fa91c",
+    "storage_bucket": "komo-fa91c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:523375020238:android:36edb0b50999ce49a1a89f",
+        "android_client_info": {
+          "package_name": "com.komedev.kome_"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "523375020238-iutnotgc41m5vomere4d12md9evau3qc.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdjrsYG_JFzgKIzs2DXVlV88ylnolJ9Ps"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "523375020238-iutnotgc41m5vomere4d12md9evau3qc.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

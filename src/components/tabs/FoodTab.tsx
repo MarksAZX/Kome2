@@ -2,7 +2,7 @@ import { getTodayStr } from "../../lib/date";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, LayoutGroup } from "motion/react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useLiveQuery } from "../../hooks/useLiveQuery";
 import { db, UserProfile } from "../../db";
 import {
   Plus,
@@ -125,7 +125,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
         layout
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="h-full bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between relative"
+        className="h-full bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between relative"
       >
         <div className="absolute top-4 right-4">
           <button
@@ -232,7 +232,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="h-full bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between"
+      className="h-full bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 flex flex-col justify-between"
     >
       <div className="flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-4">
@@ -273,7 +273,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                     whileTap={{ scale: 0.95 }}
                     key={size}
                     onClick={() => handleAddWater(size)}
-                    className="flex-1 min-w-[30%] py-2 bg-m3-surface-container-high text-m3-on-surface rounded-xl text-sm font-medium hover:bg-m3-surface-container-highest transition-colors"
+                    className="flex-1 min-w-[30%] py-2 bg-m3-surface-container-high text-m3-on-surface rounded-2xl text-sm font-medium hover:bg-m3-surface-container-highest transition-colors"
                   >
                     +{size}ml
                   </motion.button>
@@ -283,7 +283,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => handleAddWater(profile.customCupSize!)}
-                    className="flex-1 min-w-[30%] py-2 bg-blue-500/10 text-blue-600 rounded-xl text-sm font-medium hover:bg-blue-500/20 transition-colors"
+                    className="flex-1 min-w-[30%] py-2 bg-blue-500/10 text-blue-600 rounded-2xl text-sm font-medium hover:bg-blue-500/20 transition-colors"
                   >
                     +{profile.customCupSize}ml
                   </motion.button>
@@ -295,14 +295,14 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                   placeholder="Outro (ml)"
                   value={customWater}
                   onChange={(e) => setCustomWater(e.target.value)}
-                  className="flex-1 bg-m3-surface-container-high text-m3-on-surface px-3 py-2 rounded-xl outline-none text-sm"
+                  className="flex-1 bg-m3-surface-container-high text-m3-on-surface px-3 py-2 rounded-2xl outline-none text-sm"
                 />
                 <motion.button
                   whileHover={{ scale: !customWater ? 1 : 1.05 }}
                   whileTap={{ scale: !customWater ? 1 : 0.95 }}
                   onClick={() => handleAddWater(Number(customWater))}
                   disabled={!customWater}
-                  className="px-4 bg-blue-500 text-white rounded-xl text-sm font-medium disabled:opacity-50 hover:bg-blue-600 transition-colors"
+                  className="px-4 bg-blue-500 text-white rounded-2xl text-sm font-medium disabled:opacity-50 hover:bg-blue-600 transition-colors"
                 >
                   Add
                 </motion.button>
@@ -571,7 +571,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden mb-4"
           >
-            <div className="bg-m3-surface-container-highest rounded-3xl p-4">
+            <div className="bg-m3-surface-container-highest rounded-2xl p-4">
               <h4 className="font-bold text-sm text-m3-on-background mb-3">
                 Modelos Salvos
               </h4>
@@ -581,7 +581,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                     <button
                       key={t.id}
                       onClick={() => handleApplyTemplate(t)}
-                      className="shrink-0 bg-m3-surface text-m3-on-background px-4 py-3 rounded-xl shadow-sm text-sm font-bold border border-m3-outline/10 hover:border-m3-primary transition-colors"
+                      className="shrink-0 bg-m3-surface text-m3-on-background px-4 py-3 rounded-2xl shadow-sm text-sm font-bold border border-m3-outline/10 hover:border-m3-primary transition-colors"
                     >
                       {t.name}
                     </button>
@@ -622,7 +622,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                 },
               }}
               key={meal}
-              className="bg-m3-surface-container-low rounded-3xl p-5 border border-m3-outline/10 shadow-sm relative group overflow-hidden"
+              className="bg-m3-surface-container-low rounded-2xl p-5 border border-m3-outline/10 shadow-sm relative group overflow-hidden"
             >
               <div className="flex items-center justify-between mb-3 relative z-10">
                 <div className="flex items-center gap-2">
@@ -744,7 +744,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
           <motion.button
             variants={{ hidden: { opacity: 0 }, show: { opacity: 1 } }}
             onClick={addMeal}
-            className="w-full border-2 border-dashed border-m3-outline/30 rounded-3xl p-5 text-m3-on-surface-variant font-bold flex items-center justify-center gap-2 hover:border-m3-primary hover:text-m3-primary transition-colors"
+            className="w-full border-2 border-dashed border-m3-outline/30 rounded-2xl p-5 text-m3-on-surface-variant font-bold flex items-center justify-center gap-2 hover:border-m3-primary hover:text-m3-primary transition-colors"
           >
             <Plus size={20} weight="bold" /> Adicionar Refeição
           </motion.button>
@@ -815,7 +815,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                 initial={{ scale: 0.95, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.95, opacity: 0 }}
-                className="bg-m3-surface p-6 rounded-3xl w-full max-w-sm border border-m3-outline/10 shadow-2xl z-10"
+                className="bg-m3-surface p-6 rounded-2xl w-full max-w-sm border border-m3-outline/10 shadow-2xl z-10"
               >
               <h3 className="text-xl font-bold mb-1 text-m3-on-surface">Organizar Painel</h3>
               <p className="text-xs text-m3-on-surface-variant mb-4">Reordene, mude o tamanho ou oculte os cards do topo.</p>
@@ -842,14 +842,14 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                   return (
                     <div 
                       key={widgetId} 
-                      className={`flex items-center justify-between p-3 rounded-3xl border transition-all ${
+                      className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
                         isActive 
                           ? "bg-m3-surface-container-high border-m3-outline/20 shadow-sm" 
                           : "bg-m3-surface-container-lowest border-dashed border-m3-outline/10 opacity-60"
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`p-2 rounded-xl shrink-0 ${isActive ? 'bg-m3-surface-container-highest' : 'bg-m3-surface-container'}`}>
+                        <div className={`p-2 rounded-2xl shrink-0 ${isActive ? 'bg-m3-surface-container-highest' : 'bg-m3-surface-container'}`}>
                           <Icon size={18} className={info.color} weight="fill" />
                         </div>
                         <div className="text-left min-w-0">
@@ -916,7 +916,7 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
 
               <button
                 onClick={() => setIsLayoutEditOpen(false)}
-                className="w-full py-3 bg-m3-primary hover:bg-m3-primary/90 text-m3-on-primary rounded-xl font-bold transition-all"
+                className="w-full py-3 bg-m3-primary hover:bg-m3-primary/90 text-m3-on-primary rounded-2xl font-bold transition-all"
               >
                 Concluir
               </button>

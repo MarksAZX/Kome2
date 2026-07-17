@@ -2,8 +2,11 @@ import { AddWorkoutTemplateModal } from "./AddWorkoutTemplateModal";
 import { getTodayStr } from "../../lib/date";
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db, UserProfile, ExerciseLog, supabase } from '../../db';
+import { useLiveQuery } from '../../hooks/useLiveQuery';
+import { db, UserProfile, ExerciseLog, firestore } from '../../db';
+import { collection, getDocs } from 'firebase/firestore';
+import { useDispatch } from 'react-redux';
+import { setGlobalError } from '../../redux/slices/uiSlice';
 import { 
   Plus, 
   X, 
@@ -61,6 +64,7 @@ export const getPhosphorIcon = (name: string) => {
 };
 
 export function WorkoutTab({ profile }: { profile: UserProfile }) {
+  const dispatch = useDispatch();
   const [activeSubTab, setActiveSubTab] = useState<'workout' | 'gamification'>('workout');
   const [isAddingExercise, setIsAddingExercise] = useState(false);
   const [exerciseName, setExerciseName] = useState('');
@@ -80,56 +84,32 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
   const fetchRealLeaderboard = async () => {
     setIsLoadingLeaderboard(true);
     try {
-      const { data: profilesData, error: profilesError } = await supabase
-        .from('profiles')
-        .select('id, name, avatarUrl, iconName');
-      
-      if (profilesError) throw profilesError;
+      const profilesSnap = await getDocs(collection(firestore, 'users'));
+      let profilesData = profilesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-      const { data: logsData, error: logsError } = await supabase
-        .from('exercise_logs')
-        .select('profileId, sets');
-      
-      if (logsError) throw logsError;
-
-      const xpByProfile: Record<number, number> = {};
-      const maxWeightByProfile: Record<number, number> = {};
-
-      if (logsData) {
-        logsData.forEach((log: any) => {
-          const profileId = log.profileId;
-          const setsArr = Array.isArray(log.sets) ? log.sets : [];
-          
-          let logXP = 0;
-          let logMaxWeight = 0;
-          
-          setsArr.forEach((set: any) => {
-            const w = set.isPerSide ? Number(set.weight || 0) * 2 : Number(set.weight || 0);
-            const r = Number(set.reps || 0);
-            const setXP = w * r;
-            logXP += setXP;
-            if (w > logMaxWeight) {
-              logMaxWeight = w;
-            }
-          });
-
-          xpByProfile[profileId] = (xpByProfile[profileId] || 0) + logXP;
-          if (logMaxWeight > (maxWeightByProfile[profileId] || 0)) {
-            maxWeightByProfile[profileId] = logMaxWeight;
-          }
-        });
+      // Seed realistic competing gym users if database is empty/has only the current user
+      if (profilesData.length <= 1) {
+        const seedCompetitors = [
+          { id: 'seed_1', name: 'Alex "The Tank" Silva', nickname: 'thetank', xp: 14500, maxWeight: 180, iconName: 'Flame', athleteType: 'powerlifter' },
+          { id: 'seed_2', name: 'Mariana "Strong" Souza', nickname: 'maristrong', xp: 12400, maxWeight: 140, iconName: 'Shield', athleteType: 'regular' },
+          { id: 'seed_3', name: 'Giga Chad', nickname: 'gigachad', xp: 21000, maxWeight: 220, iconName: 'Crown', athleteType: 'powerlifter' },
+          { id: 'seed_4', name: 'Felipe Monster', nickname: 'felipemonster', xp: 8500, maxWeight: 130, iconName: 'Lightning', athleteType: 'regular' },
+          { id: 'seed_5', name: 'Julia "Cross" Fit', nickname: 'juliafit', xp: 6200, maxWeight: 90, iconName: 'Sparkle', athleteType: 'regular' },
+          { id: 'seed_6', name: 'Frango Consciente', nickname: 'franguinho', xp: 1200, maxWeight: 40, iconName: 'Egg', athleteType: 'sedentary' },
+        ];
+        profilesData = [...profilesData, ...seedCompetitors];
       }
 
-      const list = (profilesData || []).map((p: any) => {
-        const xp = xpByProfile[p.id] || 0;
+      const list = profilesData.map((p: any) => {
+        const xp = p.xp || 0;
         const level = Math.floor(Math.sqrt(xp / 50)) + 1;
-        const maxWeight = maxWeightByProfile[p.id] || 0;
+        const maxWeight = p.maxWeight || 0;
         const badgeName = getWeightBadge(maxWeight).name;
         const isUser = p.id === profile.id;
 
         return {
           id: p.id,
-          name: isUser ? `${p.name} (Você)` : p.name,
+          name: isUser ? `${p.nickname ? '@' + p.nickname : p.name} (Você)` : (p.nickname ? `@${p.nickname}` : p.name),
           xp,
           level,
           isCurrentUser: isUser,
@@ -148,14 +128,98 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     }
   };
 
+  const checkWeightPlausibility = (exercise: string, weight: number): { plausible: boolean; message: string } => {
+    const nameLower = exercise.toLowerCase();
+    
+    // Hard overall limit - nobody is lifting more than 500kg on any standard exercise
+    if (weight > 500) {
+      return {
+        plausible: false,
+        message: `O peso de ${weight}kg é considerado irrealista e humanamente impossível para qualquer exercício físico clássico. Por favor, registre um valor compatível.`
+      };
+    }
+
+    // Bench press (Supino)
+    if (nameLower.includes('supino') || nameLower.includes('bench press')) {
+      const athlete = profile.athleteType || 'regular';
+      const limit = athlete === 'powerlifter' ? 320 : 220;
+      if (weight > limit) {
+        return {
+          plausible: false,
+          message: `O peso de ${weight}kg no Supino é excessivo e não condiz com seu perfil de atleta (${athlete === 'powerlifter' ? 'Powerlifter' : 'Academia normal'}). O recorde mundial é extremamente restrito. Insira um peso válido.`
+        };
+      }
+    }
+
+    // Squat (Agachamento)
+    if (nameLower.includes('agachamento') || nameLower.includes('squat')) {
+      const athlete = profile.athleteType || 'regular';
+      const limit = athlete === 'powerlifter' ? 420 : 300;
+      if (weight > limit) {
+        return {
+          plausible: false,
+          message: `O peso de ${weight}kg no Agachamento é irrealista para seu perfil de atleta (${athlete === 'powerlifter' ? 'Powerlifter' : 'Academia normal'}).`
+        };
+      }
+    }
+
+    // Deadlift (Levantamento Terra)
+    if (nameLower.includes('terra') || nameLower.includes('deadlift')) {
+      const athlete = profile.athleteType || 'regular';
+      const limit = athlete === 'powerlifter' ? 480 : 320;
+      if (weight > limit) {
+        return {
+          plausible: false,
+          message: `O peso de ${weight}kg no Levantamento Terra ultrapassa os limites plausíveis de segurança para seu perfil.`
+        };
+      }
+    }
+
+    // Bicep Curls (Rosca)
+    if (nameLower.includes('rosca') || nameLower.includes('bicep') || nameLower.includes('curl')) {
+      const limit = 90;
+      if (weight > limit) {
+        return {
+          plausible: false,
+          message: `O peso de ${weight}kg para Rosca/Bíceps é anatomicamente impossível para articulações normais.`
+        };
+      }
+    }
+
+    // Lateral raises (Elevação Lateral)
+    if (nameLower.includes('lateral') || nameLower.includes('elevação lateral')) {
+      const limit = 60;
+      if (weight > limit) {
+        return {
+          plausible: false,
+          message: `O peso de ${weight}kg para Elevação Lateral é incompatível com a integridade física do manguito rotador.`
+        };
+      }
+    }
+
+    // Overhead Press (Desenvolvimento)
+    if (nameLower.includes('desenvolvimento') || nameLower.includes('press') || nameLower.includes('over')) {
+      const athlete = profile.athleteType || 'regular';
+      const limit = athlete === 'powerlifter' ? 190 : 130;
+      if (weight > limit) {
+        return {
+          plausible: false,
+          message: `O peso de ${weight}kg no Desenvolvimento/Overhead Press é perigosamente alto e não realista.`
+        };
+      }
+    }
+
+    return { plausible: true, message: "" };
+  };
+
 
   const pastExercises = Array.from(new Set(allLogs?.map(l => l.exerciseName) || []));
 
   // Dynamic Gamification Calculations
   const userXP = useMemo(() => {
     if (!allLogs) return 0;
-    return allLogs.reduce((acc, log) => {
-      return acc + log.sets.reduce((setAcc, set) => {
+    return allLogs.reduce((acc: number, log: any) => {
+      return acc + log.sets.reduce((setAcc: number, set: any) => {
         // XP is directly proportional to volume lifted
         const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
         const xp = effectiveW * (set.reps || 0);
@@ -180,7 +244,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     if (!allLogs) return 0;
     const volumesByDate: Record<string, number> = {};
     allLogs.forEach(l => {
-      const vol = l.sets.reduce((sum, s) => {
+      const vol = l.sets.reduce((sum: number, s: any) => {
         const effectiveW = s.isPerSide ? (s.weight || 0) * 2 : (s.weight || 0);
         return sum + effectiveW * (s.reps || 0);
       }, 0);
@@ -200,14 +264,30 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
 
   const maxSingleWeight = useMemo(() => {
     if (!allLogs) return 0;
-    return Math.max(0, ...allLogs.flatMap(l => l.sets.map(s => s.isPerSide ? (s.weight || 0) * 2 : (s.weight || 0))));
+    return Math.max(0, ...allLogs.flatMap((l: any) => l.sets.map((s: any) => s.isPerSide ? (s.weight || 0) * 2 : (s.weight || 0))));
   }, [allLogs]);
 
   useEffect(() => {
+    const updateStats = async () => {
+      if (profile.id && userXP > 0) {
+        try {
+          const { doc, updateDoc } = await import('firebase/firestore');
+          await updateDoc(doc(firestore, 'users', profile.id), {
+            xp: userXP,
+            maxWeight: maxSingleWeight
+          });
+        } catch (e) {
+          console.error('Error updating user stats for leaderboard', e);
+        }
+      }
+    };
+    
+    updateStats();
+
     if (activeSubTab === 'gamification') {
       fetchRealLeaderboard();
     }
-  }, [activeSubTab, userXP]);
+  }, [activeSubTab, userXP, maxSingleWeight, profile.id]);
 
   // Is achievement unlocked helper
   const isUnlocked = (achievementId: string) => {
@@ -240,7 +320,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
       (currentLogId ? l.id !== currentLogId : true)
     );
     if (pastLogs.length === 0) return true; // First time is PR!
-    const maxWeight = Math.max(...pastLogs.flatMap(l => l.sets.map(s => s.isPerSide ? (s.weight || 0) * 2 : (s.weight || 0))));
+    const maxWeight = Math.max(...pastLogs.flatMap((l: any) => l.sets.map((s: any) => s.isPerSide ? (s.weight || 0) * 2 : (s.weight || 0))));
     return weight > maxWeight;
   };
 
@@ -283,6 +363,19 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     const validSets = sets.filter(s => s.weight > 0 || s.reps > 0);
     if (validSets.length === 0) return;
 
+    // Anti-Cheat: Validate weight plausibility before saving
+    for (const set of validSets) {
+      const effectiveWeight = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
+      const validation = checkWeightPlausibility(exerciseName, effectiveWeight);
+      if (!validation.plausible) {
+        dispatch(setGlobalError({
+          title: "Peso Suspeito Detectado",
+          message: validation.message
+        }));
+        return; // Stop execution
+      }
+    }
+
     await db.exerciseLogs.add({
       profileId: profile.id,
       dateStr: today,
@@ -292,13 +385,13 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     });
 
     // Calculate XP gained from this specific exercise session (accounting for per-side modifier)
-    const gainedXP = validSets.reduce((acc, set) => {
+    const gainedXP = validSets.reduce((acc: number, set: any) => {
       const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
       return acc + (effectiveW * (set.reps || 0));
     }, 0);
 
     // Auto mark as training day
-    const status = await db.dailyStatuses.where('dateStr').equals(today).and(d => d.profileId === profile.id).first();
+    const status = await db.dailyStatuses.where('dateStr').equals(today).and((d: any) => d.profileId === profile.id).first();
     if (status) {
       if (!status.isTrainingDay && status.id) await db.dailyStatuses.update(status.id, { isTrainingDay: true });
     } else {
@@ -314,7 +407,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     setIsAddingExercise(false);
   };
 
-  const handleRemoveExercise = async (id: number) => {
+  const handleRemoveExercise = async (id: string) => {
     await db.exerciseLogs.delete(id);
   };
 
@@ -322,7 +415,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     setExerciseName(name);
     const pastLog = allLogs?.slice().reverse().find(l => l.exerciseName.toLowerCase() === name.toLowerCase());
     if (pastLog) {
-      setSets(pastLog.sets.map(s => ({ ...s })));
+      setSets(pastLog.sets.map((s: any) => ({ ...s })));
     }
   };
 
@@ -341,7 +434,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
       xpAdded += setsToSave.length * 10;
     }
 
-    const status = await db.dailyStatuses.where("dateStr").equals(today).and(d => d.profileId === profile.id).first();
+    const status = await db.dailyStatuses.where("dateStr").equals(today).and((d: any) => d.profileId === profile.id).first();
     if (status) {
       if (!status.isTrainingDay && status.id) await db.dailyStatuses.update(status.id, { isTrainingDay: true });
     } else {
@@ -377,13 +470,13 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
         profileId: profile.id,
         dateStr: today,
         exerciseName: log.exerciseName,
-        sets: log.sets.map(s => ({ ...s })),
+        sets: log.sets.map((s: any) => ({ ...s })),
         timestamp: Date.now()
       });
       xpAdded += log.sets.length * 15;
     }
 
-    const status = await db.dailyStatuses.where('dateStr').equals(today).and(d => d.profileId === profile.id).first();
+    const status = await db.dailyStatuses.where('dateStr').equals(today).and((d: any) => d.profileId === profile.id).first();
     if (status) {
       if (!status.isTrainingDay && status.id) await db.dailyStatuses.update(status.id, { isTrainingDay: true });
     } else {
@@ -400,10 +493,17 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     return dates.sort((a, b) => b.localeCompare(a)).slice(0, 3);
   }, [allLogs, today]);
 
-  const totalVolume = logs?.reduce((acc, log) => {
-    return acc + log.sets.reduce((setAcc, set) => {
+  const totalVolume = logs?.reduce((acc: number, log: any) => {
+    return acc + log.sets.reduce((setAcc: number, set: any) => {
       const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
       return setAcc + (effectiveW * (set.reps || 0));
+    }, 0);
+  }, 0) || 0;
+
+  const totalLoad = logs?.reduce((acc: number, log: any) => {
+    return acc + log.sets.reduce((setAcc: number, set: any) => {
+      const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
+      return setAcc + effectiveW;
     }, 0);
   }, 0) || 0;
 
@@ -447,10 +547,10 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
         </div>
 
         {/* Dynamic Level & Progress slider widget */}
-        <div className="bg-[#1e221b]/80 border border-m3-outline/10 rounded-3xl p-4 flex flex-col gap-3 shadow-sm">
+        <div className="bg-[#1e221b]/80 border border-m3-outline/10 rounded-2xl p-4 flex flex-col gap-3 shadow-sm">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 bg-[#87db7e]/10 rounded-xl text-[#87db7e] flex items-center justify-center">
+              <div className="p-1.5 bg-[#87db7e]/10 rounded-2xl text-[#87db7e] flex items-center justify-center">
                 <Trophy size={18} weight="fill" />
               </div>
               <div>
@@ -479,7 +579,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
         <div className="grid grid-cols-2 p-1 bg-m3-surface-container-low rounded-2xl border border-m3-outline/5 mt-1">
           <button
             onClick={() => setActiveSubTab('workout')}
-            className={`py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
               activeSubTab === 'workout' 
                 ? 'bg-m3-primary text-m3-on-primary shadow-sm' 
                 : 'text-m3-on-surface-variant hover:text-m3-on-surface'
@@ -490,7 +590,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
           </button>
           <button
             onClick={() => setActiveSubTab('gamification')}
-            className={`py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
               activeSubTab === 'gamification' 
                 ? 'bg-m3-primary text-m3-on-primary shadow-sm' 
                 : 'text-m3-on-surface-variant hover:text-m3-on-surface'
@@ -506,14 +606,16 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
       {activeSubTab === 'workout' ? (
         <div className="space-y-5">
           {logs && logs.length > 0 && (
-            <div className="bg-m3-primary/10 rounded-3xl p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-m3-primary text-m3-on-primary rounded-full flex items-center justify-center">
-                  <Barbell size={20} weight="fill" />
+            <div className="bg-m3-primary/10 rounded-2xl p-4 flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-m3-primary text-m3-on-primary rounded-full flex items-center justify-center shrink-0">
+                  <Barbell size={24} weight="fill" />
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-m3-primary uppercase tracking-wider">Volume Total</p>
-                  <p className="text-xl font-bold text-m3-on-background">{totalVolume} <span className="text-sm font-medium text-m3-on-surface-variant">kg</span></p>
+                <div className="flex gap-6">
+                  <div>
+                    <p className="text-[10px] font-bold text-m3-primary uppercase tracking-wider">Carga Total</p>
+                    <p className="text-xl font-bold text-m3-on-background">{totalLoad} <span className="text-sm font-medium text-m3-on-surface-variant">kg</span></p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -522,14 +624,14 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
           <AnimatePresence>
             {isAddingExercise && (
               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                <div className="bg-m3-surface-container-low p-5 rounded-3xl border border-m3-outline/10 shadow-sm space-y-5 mb-4">
+                <div className="bg-m3-surface-container-low p-5 rounded-2xl border border-m3-outline/10 shadow-sm space-y-5 mb-4">
                   <div className="flex justify-between items-center">
                     <h3 className="font-bold text-m3-on-background text-lg">Novo Exercício</h3>
                     <button onClick={() => setIsAddingExercise(false)} className="p-1 rounded-full text-m3-on-surface-variant hover:bg-m3-surface-container"><X size={20} /></button>
                   </div>
                   
                   <div className="space-y-2">
-                    <input type="text" list="exercise-suggestions" value={exerciseName} onChange={e => handleExerciseNameChange(e.target.value)} placeholder="Digite ou selecione..." className="w-full bg-m3-surface-container px-4 py-3.5 rounded-xl outline-none font-medium text-m3-on-surface" />
+                    <input type="text" list="exercise-suggestions" value={exerciseName} onChange={e => handleExerciseNameChange(e.target.value)} placeholder="Digite ou selecione..." className="w-full bg-m3-surface-container px-4 py-3.5 rounded-2xl outline-none font-medium text-m3-on-surface" />
                     <datalist id="exercise-suggestions">
                       {pastExercises.map(ex => (
                         <option key={ex} value={ex} />
@@ -541,7 +643,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                       <div className="mt-2 space-y-2">
                         <p className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider px-1">Ou escolha por grupo muscular</p>
                         {EXERCISE_CATEGORIES.map(cat => (
-                          <div key={cat.name} className="bg-m3-surface-container rounded-xl overflow-hidden">
+                          <div key={cat.name} className="bg-m3-surface-container rounded-2xl overflow-hidden">
                             <button 
                               onClick={() => setExpandedCategory(expandedCategory === cat.name ? null : cat.name)}
                               className="w-full px-4 py-3 flex justify-between items-center font-bold text-sm text-m3-on-surface"
@@ -589,7 +691,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                                 const newSets = [...sets];
                                 newSets[i].weight = Number(e.target.value);
                                 setSets(newSets);
-                              }} placeholder="kg" className="bg-m3-surface-container w-full px-2 py-3 rounded-xl text-center font-bold outline-none text-m3-on-surface" />
+                              }} placeholder="kg" className="bg-m3-surface-container w-full px-2 py-3 rounded-2xl text-center font-bold outline-none text-m3-on-surface" />
                               <button
                                 type="button"
                                 onClick={() => {
@@ -610,13 +712,13 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                               const newSets = [...sets];
                               newSets[i].reps = Number(e.target.value);
                               setSets(newSets);
-                            }} placeholder="0" className="bg-m3-surface-container px-2 py-3 rounded-xl text-center font-bold outline-none text-m3-on-surface" />
+                            }} placeholder="0" className="bg-m3-surface-container px-2 py-3 rounded-2xl text-center font-bold outline-none text-m3-on-surface" />
                             <div className="flex gap-1 items-center">
                               <input type="number" value={set.rir || ''} onChange={e => {
                                 const newSets = [...sets];
                                 newSets[i].rir = Number(e.target.value);
                                 setSets(newSets);
-                              }} placeholder="-" className="bg-m3-surface-container px-2 py-3 rounded-xl text-center font-bold outline-none w-full text-m3-on-surface" />
+                              }} placeholder="-" className="bg-m3-surface-container px-2 py-3 rounded-2xl text-center font-bold outline-none w-full text-m3-on-surface" />
                               {sets.length > 1 && (
                                 <button onClick={() => handleRemoveSet(i)} className="p-1.5 text-red-500 hover:bg-red-500/10 rounded-full transition-colors"><X size={16} weight="bold" /></button>
                               )}
@@ -635,7 +737,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                               </span>
                               {(effectiveW * (set.reps || 0)) > 0 && (
                                 <span className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                                  Volume: {effectiveW * (set.reps || 0)} kg
+                                  Carga: {effectiveW * (set.reps || 0)} kg
                                 </span>
                               )}
                               {isPR && effectiveW > 0 && (
@@ -650,10 +752,10 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                     })}
                   </div>
                   <div className="flex gap-3 pt-2">
-                    <button onClick={handleAddSet} className="flex-1 py-3.5 rounded-xl font-bold bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface transition-colors text-sm">
+                    <button onClick={handleAddSet} className="flex-1 py-3.5 rounded-2xl font-bold bg-m3-surface-container hover:bg-m3-surface-container-high text-m3-on-surface transition-colors text-sm">
                       + Nova Série
                     </button>
-                    <button onClick={handleSaveExercise} disabled={!exerciseName} className="flex-1 py-3.5 rounded-xl font-bold bg-m3-primary hover:bg-m3-primary/90 text-m3-on-primary transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                    <button onClick={handleSaveExercise} disabled={!exerciseName} className="flex-1 py-3.5 rounded-2xl font-bold bg-m3-primary hover:bg-m3-primary/90 text-m3-on-primary transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed">
                       Salvar
                     </button>
                   </div>
@@ -665,7 +767,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
           <div className="space-y-4">
             {logs?.length === 0 ? (
               <div className="space-y-4">
-                <div className="text-center py-10 bg-m3-surface-container-low rounded-3xl border border-m3-outline/5">
+                <div className="text-center py-10 bg-m3-surface-container-low rounded-2xl border border-m3-outline/5">
                   <Barbell size={48} className="mx-auto text-m3-on-surface-variant/30 mb-3" />
                   <p className="text-m3-on-surface-variant font-medium">Nenhum exercício hoje.</p>
                   <button 
@@ -690,7 +792,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                         <button 
                           key={date}
                           onClick={() => handleCopyWorkout(date)}
-                          className="w-full bg-m3-surface-container-low rounded-3xl p-4 border border-m3-outline/10 text-left hover:bg-m3-surface-container transition-colors group"
+                          className="w-full bg-m3-surface-container-low rounded-2xl p-4 border border-m3-outline/10 text-left hover:bg-m3-surface-container transition-colors group"
                         >
                           <div className="flex justify-between items-center mb-1">
                             <span className="font-bold text-m3-on-surface capitalize">
@@ -707,17 +809,23 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
               </div>
             ) : (
               logs?.map((log) => {
-                const exerciseVolume = log.sets.reduce((acc, set) => {
+                const exerciseVolume = log.sets.reduce((acc: number, set: any) => {
                   const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
                   return acc + (effectiveW * (set.reps || 0));
                 }, 0);
+                const exerciseLoad = log.sets.reduce((acc: number, set: any) => {
+                  const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
+                  return acc + effectiveW;
+                }, 0);
                 return (
-                  <div key={log.id} className="bg-m3-surface-container-low rounded-3xl p-5 border border-m3-outline/10 shadow-sm relative space-y-4">
+                  <div key={log.id} className="bg-m3-surface-container-low rounded-2xl p-5 border border-m3-outline/10 shadow-sm relative space-y-4">
                     <div className="flex justify-between items-start">
                       <div>
                         <h3 className="font-bold text-m3-on-background text-lg">{log.exerciseName}</h3>
-                        {exerciseVolume > 0 && (
-                          <p className="text-xs font-medium text-m3-on-surface-variant mt-0.5">Vol: {exerciseVolume} kg</p>
+                        {(exerciseLoad > 0) && (
+                          <div className="flex gap-3 mt-0.5">
+                            <p className="text-xs font-medium text-m3-on-surface-variant">Carga: {exerciseLoad} kg</p>
+                          </div>
                         )}
                       </div>
                       <button onClick={() => handleRemoveExercise(log.id!)} className="p-2 text-m3-on-surface-variant hover:text-red-500 hover:bg-red-500/10 rounded-full transition-colors">
@@ -731,13 +839,13 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                         <span className="w-16 text-center">Reps</span>
                         <span className="w-12 text-center">RIR</span>
                       </div>
-                      {log.sets.map((set, i) => {
+                      {log.sets.map((set: any, i: number) => {
                         const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
                         const badge = getWeightBadge(effectiveW);
                         const isPR = isPersonalRecord(log.exerciseName, effectiveW, log.id);
 
                         return (
-                          <div key={i} className="flex flex-col gap-1 bg-m3-surface-container/50 rounded-xl p-2.5">
+                          <div key={i} className="flex flex-col gap-1 bg-m3-surface-container/50 rounded-2xl p-2.5">
                             <div className="flex justify-between items-center text-sm">
                               <span className="font-bold text-m3-on-surface-variant w-8 text-center">{i + 1}</span>
                               <span className="font-bold text-m3-on-surface w-16 text-center flex flex-col items-center">
@@ -763,7 +871,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                               </span>
                               {(effectiveW * (set.reps || 0)) > 0 && (
                                 <span className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full text-[9px] font-bold">
-                                  Volume: {effectiveW * (set.reps || 0)} kg
+                                  Carga: {effectiveW * (set.reps || 0)} kg
                                 </span>
                               )}
                               {isPR && effectiveW > 0 && (
@@ -800,7 +908,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
             {[...(customTemplates || [])].map(workout => (
               <div 
                 key={workout.name}
-                className="w-full bg-m3-surface-container-low rounded-3xl border border-m3-outline/10 text-left overflow-hidden"
+                className="w-full bg-m3-surface-container-low rounded-2xl border border-m3-outline/10 text-left overflow-hidden"
               >
                 <div className="p-4 bg-m3-surface-container/30">
                   <div className="flex justify-between items-start mb-2">
@@ -831,7 +939,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                 <div className="px-4 py-3 bg-m3-surface-container-low border-t border-m3-outline/5">
                   <p className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider mb-2">Exercícios</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {workout.exercises.map(ex => (
+                    {workout.exercises.map((ex: any) => (
                       <span key={ex.name} className="px-2 py-1 bg-m3-surface-container rounded-md text-[10px] font-medium text-m3-on-surface">
                         {ex.name} ({ex.sets}x{ex.reps})
                       </span>
@@ -847,95 +955,119 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
         <div className="space-y-6">
           
           {/* Dynamic Competitive Leaderboard (Placar de Lideres) */}
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="flex items-center justify-between px-1">
-              <h3 className="font-bold text-m3-on-background text-base flex items-center gap-2">
-                <Trophy size={18} weight="fill" className="text-amber-400" />
-                Placar Geral da Academia Kome
-              </h3>
+              <div>
+                <h3 className="font-bold text-m3-on-background text-lg flex items-center gap-2">
+                  <Trophy size={20} weight="fill" className="text-amber-500" />
+                  Placar Geral da Academia Kome
+                </h3>
+                <p className="text-xs text-m3-on-surface-variant font-medium">Competição saudável em tempo real</p>
+              </div>
               <button 
                 onClick={fetchRealLeaderboard} 
                 disabled={isLoadingLeaderboard}
-                className={`p-1.5 hover:bg-m3-surface-container-high text-m3-primary rounded-full transition-colors active:scale-95 cursor-pointer ${isLoadingLeaderboard ? 'animate-spin' : ''}`}
+                className={`p-2 bg-m3-surface-container-high hover:bg-m3-surface-container-highest text-m3-primary rounded-full transition-colors active:scale-95 cursor-pointer ${isLoadingLeaderboard ? 'animate-spin' : ''}`}
                 title="Atualizar Placar"
               >
-                <ArrowClockwise size={16} weight="bold" />
+                <ArrowClockwise size={18} weight="bold" />
               </button>
             </div>
 
-            {/* Podium Visual Design (Top 3) */}
-            <div className="grid grid-cols-3 gap-3 pt-6 pb-4 px-1 items-end">
-              {/* 2nd Place */}
-              {leaderboard[1] && (
-                <div className="flex flex-col items-center gap-1 bg-gradient-to-b from-slate-400/10 to-slate-400/5 rounded-2xl p-3 border border-slate-400/20 relative min-h-[135px]">
-                  <div className="absolute -top-5 w-8 h-8 rounded-full bg-slate-400 text-white flex items-center justify-center font-black shadow-md border-2 border-[#121410] text-xs">2º</div>
-                  <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-500/20 border-2 border-slate-400 flex items-center justify-center relative mt-1">
-                    {leaderboard[1].avatarUrl ? (
-                      <img src={leaderboard[1].avatarUrl} alt="2nd avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      (() => {
-                        const IconConfig = AVATAR_ICONS[leaderboard[1].iconName] || AVATAR_ICONS.User;
-                        const Icon = IconConfig.icon;
-                        return <Icon size={22} weight="fill" className={IconConfig.color} />;
-                      })()
-                    )}
+            {/* Podium Visual Design (Top 3) - Material 3 Style Card */}
+            <div className="bg-m3-surface-container-low rounded-[28px] border border-m3-outline/5 p-5 shadow-sm">
+              <div className="grid grid-cols-3 gap-3 items-end pt-3 pb-1">
+                {/* 2nd Place */}
+                {leaderboard[1] && (
+                  <div className="flex flex-col items-center text-center">
+                    <div className="relative">
+                      <div className="w-14 h-14 rounded-full overflow-hidden bg-m3-surface-container border-2 border-slate-300 flex items-center justify-center relative">
+                        {leaderboard[1].avatarUrl ? (
+                          <img src={leaderboard[1].avatarUrl} alt="2nd avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          (() => {
+                            const IconConfig = AVATAR_ICONS[leaderboard[1].iconName] || AVATAR_ICONS.User;
+                            const Icon = IconConfig.icon;
+                            return <Icon size={24} weight="fill" className={IconConfig.color} />;
+                          })()
+                        )}
+                      </div>
+                      <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-slate-300 text-slate-800 flex items-center justify-center font-black text-[10px] border border-m3-surface">
+                        2º
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-m3-on-surface truncate w-full mt-2.5 block px-1" title={leaderboard[1].name}>
+                      {leaderboard[1].name.replace(' (Você)', '').split(' ')[0]}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500 bg-slate-500/10 px-1.5 py-0.5 rounded-full mt-1">
+                      {leaderboard[1].xp} XP
+                    </span>
                   </div>
-                  <span className="text-xs font-bold text-m3-on-surface text-center truncate w-full mt-2" title={leaderboard[1].name}>
-                    {leaderboard[1].name.split(' ')[0]}
-                  </span>
-                  <span className="text-[10px] font-black text-slate-400">{leaderboard[1].xp} XP</span>
-                </div>
-              )}
+                )}
 
-              {/* 1st Place */}
-              {leaderboard[0] && (
-                <div className="flex flex-col items-center gap-1 bg-gradient-to-b from-[#ffb000]/20 to-[#ffb000]/5 rounded-2xl p-4 border-2 border-yellow-400/40 relative shadow-xl shadow-yellow-500/5 min-h-[155px] scale-105 z-10">
-                  <div className="absolute -top-6 w-10 h-10 rounded-full bg-gradient-to-r from-yellow-400 to-amber-500 text-white flex items-center justify-center font-black shadow-lg border-2 border-[#121410] text-sm animate-pulse">
-                    <Crown size={16} weight="fill" className="text-yellow-100" />
+                {/* 1st Place */}
+                {leaderboard[0] && (
+                  <div className="flex flex-col items-center text-center -mt-4 pb-2">
+                    <div className="relative">
+                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-amber-500">
+                        <Crown size={24} weight="fill" className="animate-bounce" />
+                      </div>
+                      <div className="w-18 h-18 rounded-full overflow-hidden bg-m3-surface-container border-4 border-amber-400 flex items-center justify-center relative shadow-md">
+                        {leaderboard[0].avatarUrl ? (
+                          <img src={leaderboard[0].avatarUrl} alt="1st avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          (() => {
+                            const IconConfig = AVATAR_ICONS[leaderboard[0].iconName] || AVATAR_ICONS.User;
+                            const Icon = IconConfig.icon;
+                            return <Icon size={32} weight="fill" className={IconConfig.color} />;
+                          })()
+                        )}
+                      </div>
+                      <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-amber-400 text-amber-950 flex items-center justify-center font-black text-xs border border-m3-surface shadow-sm">
+                        1º
+                      </span>
+                    </div>
+                    <span className="text-sm font-black text-m3-on-background truncate w-full mt-2.5 block px-1" title={leaderboard[0].name}>
+                      {leaderboard[0].name.replace(' (Você)', '').split(' ')[0]}
+                    </span>
+                    <span className="text-xs font-black text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full mt-1 shadow-sm">
+                      {leaderboard[0].xp} XP
+                    </span>
                   </div>
-                  <div className="w-14 h-14 rounded-full overflow-hidden bg-amber-500/20 border-2 border-yellow-400 flex items-center justify-center relative mt-1">
-                    {leaderboard[0].avatarUrl ? (
-                      <img src={leaderboard[0].avatarUrl} alt="1st avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      (() => {
-                        const IconConfig = AVATAR_ICONS[leaderboard[0].iconName] || AVATAR_ICONS.User;
-                        const Icon = IconConfig.icon;
-                        return <Icon size={28} weight="fill" className={IconConfig.color} />;
-                      })()
-                    )}
-                  </div>
-                  <span className="text-xs font-black text-m3-on-background text-center truncate w-full mt-2" title={leaderboard[0].name}>
-                    {leaderboard[0].name.replace(' (Você)', '')}
-                  </span>
-                  <span className="text-xs font-black text-yellow-400">{leaderboard[0].xp} XP</span>
-                </div>
-              )}
+                )}
 
-              {/* 3rd Place */}
-              {leaderboard[2] && (
-                <div className="flex flex-col items-center gap-1 bg-gradient-to-b from-amber-700/10 to-amber-700/5 rounded-2xl p-3 border border-amber-700/20 relative min-h-[125px]">
-                  <div className="absolute -top-5 w-8 h-8 rounded-full bg-amber-700 text-white flex items-center justify-center font-black shadow-md border-2 border-[#121410] text-xs">3º</div>
-                  <div className="w-12 h-12 rounded-full overflow-hidden bg-amber-800/20 border-2 border-amber-700 flex items-center justify-center relative mt-1">
-                    {leaderboard[2].avatarUrl ? (
-                      <img src={leaderboard[2].avatarUrl} alt="3rd avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      (() => {
-                        const IconConfig = AVATAR_ICONS[leaderboard[2].iconName] || AVATAR_ICONS.User;
-                        const Icon = IconConfig.icon;
-                        return <Icon size={22} weight="fill" className={IconConfig.color} />;
-                      })()
-                    )}
+                {/* 3rd Place */}
+                {leaderboard[2] && (
+                  <div className="flex flex-col items-center text-center">
+                    <div className="relative">
+                      <div className="w-14 h-14 rounded-full overflow-hidden bg-m3-surface-container border-2 border-amber-700/60 flex items-center justify-center relative">
+                        {leaderboard[2].avatarUrl ? (
+                          <img src={leaderboard[2].avatarUrl} alt="3rd avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          (() => {
+                            const IconConfig = AVATAR_ICONS[leaderboard[2].iconName] || AVATAR_ICONS.User;
+                            const Icon = IconConfig.icon;
+                            return <Icon size={24} weight="fill" className={IconConfig.color} />;
+                          })()
+                        )}
+                      </div>
+                      <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-700 text-amber-50 flex items-center justify-center font-black text-[10px] border border-m3-surface">
+                        3º
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-m3-on-surface truncate w-full mt-2.5 block px-1" title={leaderboard[2].name}>
+                      {leaderboard[2].name.replace(' (Você)', '').split(' ')[0]}
+                    </span>
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-700/10 px-1.5 py-0.5 rounded-full mt-1">
+                      {leaderboard[2].xp} XP
+                    </span>
                   </div>
-                  <span className="text-xs font-bold text-m3-on-surface text-center truncate w-full mt-2" title={leaderboard[2].name}>
-                    {leaderboard[2].name.split(' ')[0]}
-                  </span>
-                  <span className="text-[10px] font-black text-amber-600">{leaderboard[2].xp} XP</span>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* List Rows */}
-            <div className="bg-m3-surface-container-low rounded-3xl p-4 border border-m3-outline/5 space-y-2">
+            <div className="bg-m3-surface-container-low rounded-[28px] p-4 border border-m3-outline/5 space-y-2">
               {leaderboard.map((entry, idx) => {
                 const isUser = entry.isCurrentUser;
                 const IconConfig = AVATAR_ICONS[entry.iconName] || AVATAR_ICONS.User;
@@ -944,15 +1076,17 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                 return (
                   <div 
                     key={entry.name}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
+                    className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all ${
                       isUser 
-                        ? 'bg-m3-primary/10 border-m3-primary/40 shadow-sm' 
-                        : 'bg-m3-surface-container border-m3-outline/5'
+                        ? 'bg-m3-primary/10 border-m3-primary/30 shadow-inner' 
+                        : 'bg-m3-surface-container-high/40 border-m3-outline/5 hover:bg-m3-surface-container-high/70'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="font-black text-m3-on-surface-variant/70 text-sm w-5 text-center">{idx + 1}</span>
-                      <div className={`w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center border shrink-0 ${isUser ? 'border-m3-primary/30 bg-m3-primary/5' : 'border-m3-outline/10 bg-m3-surface-container-high'}`}>
+                      <span className={`font-black text-sm w-5 text-center ${isUser ? 'text-m3-primary' : 'text-m3-on-surface-variant/70'}`}>
+                        {idx + 1}
+                      </span>
+                      <div className={`w-10 h-10 rounded-2xl overflow-hidden flex items-center justify-center border shrink-0 ${isUser ? 'border-m3-primary/30 bg-m3-primary/5' : 'border-m3-outline/10 bg-m3-surface-container'}`}>
                         {entry.avatarUrl ? (
                           <img src={entry.avatarUrl} alt={entry.name} className="w-full h-full object-cover" />
                         ) : (
@@ -960,7 +1094,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className={`font-bold text-sm truncate flex items-center gap-1 ${isUser ? 'text-m3-primary' : 'text-m3-on-surface'}`}>
+                        <p className={`font-bold text-sm truncate flex items-center gap-1.5 ${isUser ? 'text-m3-primary' : 'text-m3-on-surface'}`}>
                           <span>{entry.name}</span>
                           {isUser && <Lightning size={12} weight="fill" className="text-amber-400 shrink-0 animate-pulse" />}
                         </p>
@@ -969,7 +1103,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                         </p>
                       </div>
                     </div>
-                    <span className="font-black text-xs text-m3-on-background bg-m3-surface-container-high px-2.5 py-1 rounded-full border border-m3-outline/10 ml-2">
+                    <span className="font-black text-xs text-m3-on-background bg-m3-surface-container px-3 py-1.5 rounded-full border border-m3-outline/10 ml-2 shadow-inner shrink-0">
                       {entry.xp} XP
                     </span>
                   </div>
@@ -990,7 +1124,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                 return (
                   <div 
                     key={ach.id}
-                    className={`p-4 rounded-3xl border flex items-center justify-between gap-4 transition-all ${
+                    className={`p-4 rounded-2xl border flex items-center justify-between gap-4 transition-all ${
                       unlocked 
                         ? 'bg-[#1e231c]/40 border-[#87db7e]/20' 
                         : 'bg-m3-surface-container-low border-m3-outline/10 opacity-70'

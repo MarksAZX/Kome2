@@ -2,8 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 interface AppState {
-  activeProfileId: number | null;
-  setActiveProfileId: (id: number | null) => void;
+  activeProfileId: string | null;
+  setActiveProfileId: (id: string | null) => void;
   isCreatingProfile: boolean;
   activeTab: 'home' | 'food' | 'stats' | 'settings' | 'workout';
   setActiveTab: (tab: 'home' | 'food' | 'stats' | 'settings' | 'workout') => void;

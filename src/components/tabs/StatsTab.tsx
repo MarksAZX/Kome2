@@ -1,5 +1,5 @@
 import { getTodayStr } from "../../lib/date";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useLiveQuery } from "../../hooks/useLiveQuery";
 import { db, UserProfile } from "../../db";
 import { 
   TrendUp, 
@@ -43,7 +43,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   const [chartDays, setChartDays] = useState<7 | 15 | 30>(7);
   const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
   const [selectedExercise, setSelectedExercise] = useState<string>("all");
-  const [statsMetric, setStatsMetric] = useState<"volume" | "maxWeight">("volume");
+  const [statsMetric, setStatsMetric] = useState<"volume" | "totalLoad" | "maxWeight">("totalLoad");
 
   const activeLayout = profile.statsLayout || DEFAULT_STATS_LAYOUT;
 
@@ -51,7 +51,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   const foods = useLiveQuery(() => db.foods.where("profileId").equals(profile.id!).toArray(), [profile.id]);
   const waterLogs = useLiveQuery(() => db.waterLogs.where("profileId").equals(profile.id!).toArray(), [profile.id]);
   const tasks = useLiveQuery(() => db.tasks.where("profileId").equals(profile.id!).toArray(), [profile.id]);
-  const measurementLogs = useLiveQuery(() => db.measurementLogs.where("profileId").equals(profile.id!).reverse().sortBy("timestamp"), [profile.id]);
+  const measurementLogs = useLiveQuery(() => db.measurementLogs.where("profileId").equals(profile.id!).sortBy("timestamp").reverse().toArray(), [profile.id]);
   const weightLogs = useLiveQuery(() => db.weightLogs.where('profileId').equals(profile.id!).toArray(), [profile.id]);
   const exerciseLogs = useLiveQuery(() => db.exerciseLogs.where('profileId').equals(profile.id!).toArray(), [profile.id]);
 
@@ -83,7 +83,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   waterLogs?.forEach(w => { ensureDate(w.dateStr); itemsByDate[w.dateStr].waterLogs.push(w); });
   tasks?.forEach(t => {
     if (t.recurrence === "daily" && t.completedDates) {
-      t.completedDates.forEach(d => { ensureDate(d); itemsByDate[d].tasks.push({ ...t, completed: true }); });
+      t.completedDates.forEach((d: string) => { ensureDate(d); itemsByDate[d].tasks.push({ ...t, completed: true }); });
     } else if (t.completed) {
       ensureDate(t.dateStr); itemsByDate[t.dateStr].tasks.push(t);
     }
@@ -175,7 +175,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   };
 
   const WidgetSummary = () => (
-      <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10 relative overflow-hidden">
+      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10 relative overflow-hidden">
         <div className="relative z-10">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
@@ -192,7 +192,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 mb-3">
-            <div className="bg-m3-surface-container-low rounded-xl p-4 flex flex-col items-start gap-2 border border-m3-outline/5">
+            <div className="bg-m3-surface-container-low rounded-2xl p-4 flex flex-col items-start gap-2 border border-m3-outline/5">
               <div className="p-2 bg-m3-tertiary-container text-m3-on-tertiary-container rounded-lg">
                 <Fire size={20} weight="fill" />
               </div>
@@ -201,7 +201,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 <span className="text-xs font-medium text-m3-on-surface-variant">Calorias (kcal)</span>
               </div>
             </div>
-            <div className="bg-m3-surface-container-low rounded-xl p-4 flex flex-col items-start gap-2 border border-m3-outline/5">
+            <div className="bg-m3-surface-container-low rounded-2xl p-4 flex flex-col items-start gap-2 border border-m3-outline/5">
               <div className="p-2 bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded-lg">
                 <Drop size={20} weight="fill" />
               </div>
@@ -212,15 +212,15 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <div className="bg-m3-surface-container-low rounded-xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5">
+            <div className="bg-m3-surface-container-low rounded-2xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5">
               <span className="text-lg font-black text-m3-on-background">{todayProtein}g</span>
               <span className="text-[10px] uppercase tracking-wider font-bold text-m3-on-surface-variant">Proteína</span>
             </div>
-            <div className="bg-m3-surface-container-low rounded-xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5">
+            <div className="bg-m3-surface-container-low rounded-2xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5">
               <span className="text-lg font-black text-m3-on-background">{todayCarbs}g</span>
               <span className="text-[10px] uppercase tracking-wider font-bold text-m3-on-surface-variant">Carb</span>
             </div>
-            <div className="bg-m3-surface-container-low rounded-xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5">
+            <div className="bg-m3-surface-container-low rounded-2xl p-3 flex flex-col items-center justify-center text-center border border-m3-outline/5">
               <span className="text-lg font-black text-m3-on-background">{todayFat}g</span>
               <span className="text-[10px] uppercase tracking-wider font-bold text-m3-on-surface-variant">Gord</span>
             </div>
@@ -230,7 +230,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   );
 
   const WidgetAchievements = () => (
-      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 space-y-4">
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 space-y-4">
         <div>
           <div className="flex items-center gap-3 text-m3-on-surface-variant">
             <Medal size={20} weight="fill" className="text-yellow-500" />
@@ -238,17 +238,17 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
             <span className="ml-auto text-xs font-bold bg-m3-surface-container-high px-2 py-1 rounded-full">{totalBadges} / 3</span>
           </div>
           <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 mt-3">
-            <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasWaterBadge ? 'bg-blue-500/10 border-blue-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
+            <div className={`flex-shrink-0 w-28 rounded-2xl p-3 flex flex-col items-center justify-center text-center border ${hasWaterBadge ? 'bg-blue-500/10 border-blue-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
               <Drop size={22} weight={hasWaterBadge ? 'fill' : 'regular'} className={hasWaterBadge ? 'text-blue-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
               <span className="text-[10px] font-bold text-m3-on-background">Hidratado</span>
               <span className="text-[9px] text-m3-on-surface-variant leading-tight">7 dias seguidos</span>
             </div>
-            <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasTaskBadge ? 'bg-green-500/10 border-green-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
+            <div className={`flex-shrink-0 w-28 rounded-2xl p-3 flex flex-col items-center justify-center text-center border ${hasTaskBadge ? 'bg-green-500/10 border-green-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
               <CheckCircle size={22} weight={hasTaskBadge ? 'fill' : 'regular'} className={hasTaskBadge ? 'text-green-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
               <span className="text-[10px] font-bold text-m3-on-background">Produtivo</span>
               <span className="text-[9px] text-m3-on-surface-variant leading-tight">Tarefas completas</span>
             </div>
-            <div className={`flex-shrink-0 w-28 rounded-xl p-3 flex flex-col items-center justify-center text-center border ${hasCalorieBadge ? 'bg-orange-500/10 border-orange-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
+            <div className={`flex-shrink-0 w-28 rounded-2xl p-3 flex flex-col items-center justify-center text-center border ${hasCalorieBadge ? 'bg-orange-500/10 border-orange-500/30' : 'bg-m3-surface-container-low border-m3-outline/5 opacity-50 grayscale'}`}>
               <Target size={22} weight={hasCalorieBadge ? 'fill' : 'regular'} className={hasCalorieBadge ? 'text-orange-500 mb-1' : 'text-m3-on-surface-variant mb-1'} />
               <span className="text-[10px] font-bold text-m3-on-background">Na Meta</span>
               <span className="text-[9px] text-m3-on-surface-variant leading-tight">Calorias na faixa</span>
@@ -258,7 +258,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
         <div className="pt-3 border-t border-m3-outline/10 space-y-3">
           <span className="font-bold text-sm text-m3-on-surface block">Marcos de Longo Prazo</span>
           <div className="space-y-2.5">
-            <div className="p-3 bg-m3-surface-container-low rounded-xl border border-m3-outline/5">
+            <div className="p-3 bg-m3-surface-container-low rounded-2xl border border-m3-outline/5">
               <div className="flex justify-between items-center text-xs font-bold text-m3-on-background mb-1">
                 <span>Iniciante Saudável (Registros)</span>
                 <span className="text-m3-primary">{Math.min(100, Math.round((allFoodsCount / 5) * 100))}%</span>
@@ -268,7 +268,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 <div style={{ width: `${Math.min(100, (allFoodsCount / 5) * 100)}%` }} className="h-full bg-m3-primary transition-all duration-500" />
               </div>
             </div>
-            <div className="p-3 bg-m3-surface-container-low rounded-xl border border-m3-outline/5">
+            <div className="p-3 bg-m3-surface-container-low rounded-2xl border border-m3-outline/5">
               <div className="flex justify-between items-center text-xs font-bold text-m3-on-background mb-1">
                 <span>Mestre d'Água (Hidratação)</span>
                 <span className="text-blue-500">{Math.min(100, Math.round((totalWaterLogged / 10000) * 100))}%</span>
@@ -284,7 +284,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   );
 
   const WidgetActivity = () => (
-      <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10">
+      <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-6 shadow-md border border-m3-outline/10">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-m3-secondary-container text-m3-on-secondary-container rounded-lg">
@@ -349,15 +349,22 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
 
       let val = 0;
       if (statsMetric === "volume") {
-        val = filteredLogs.reduce((acc, log) => {
-          return acc + log.sets.reduce((setAcc, set) => {
+        val = filteredLogs.reduce((acc: number, log: any) => {
+          return acc + log.sets.reduce((setAcc: number, set: any) => {
             const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
             return setAcc + (effectiveW * (set.reps || 0));
           }, 0);
         }, 0);
+      } else if (statsMetric === "totalLoad") {
+        val = filteredLogs.reduce((acc: number, log: any) => {
+          return acc + log.sets.reduce((setAcc: number, set: any) => {
+            const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
+            return setAcc + effectiveW;
+          }, 0);
+        }, 0);
       } else {
-        const weights = filteredLogs.flatMap(log => 
-          log.sets.map(set => set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0))
+        const weights = filteredLogs.flatMap((log: any) => 
+          log.sets.map((set: any) => set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0))
         );
         val = weights.length > 0 ? Math.max(...weights) : 0;
       }
@@ -380,7 +387,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
     const hasData = chartData.some(d => d.value > 0);
 
     return (
-      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-m3-on-surface-variant">
@@ -398,29 +405,29 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                   const val = e.target.value;
                   setSelectedExercise(val);
                   if (val === "all") {
-                    setStatsMetric("volume");
+                    setStatsMetric("totalLoad");
                   }
                 }} 
-                className="bg-m3-surface-container-low px-3 py-2.5 rounded-xl border border-m3-outline/10 text-xs font-bold text-m3-on-surface outline-none cursor-pointer"
+                className="bg-m3-surface-container-low px-3 py-2.5 rounded-2xl border border-m3-outline/10 text-xs font-bold text-m3-on-surface outline-none cursor-pointer"
               >
-                <option value="all">Todos os Exercícios (Volume Geral)</option>
+                <option value="all">Todos os Exercícios (Carga Geral)</option>
                 {uniqueExercises.map(ex => (
                   <option key={ex} value={ex}>{ex}</option>
                 ))}
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 bg-m3-surface-container-low p-1 rounded-xl border border-m3-outline/5 text-[10px] font-bold">
+            <div className="grid grid-cols-2 gap-1 bg-m3-surface-container-low p-1 rounded-2xl border border-m3-outline/5 text-[10px] font-bold">
               <button 
                 type="button"
-                onClick={() => setStatsMetric("volume")} 
+                onClick={() => setStatsMetric("totalLoad")} 
                 className={`py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  statsMetric === "volume" 
+                  statsMetric === "totalLoad" 
                     ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 font-black' 
                     : 'text-m3-on-surface-variant'
                 }`}
               >
-                <Target size={14} /> Volume de Treino
+                <Barbell size={14} /> Carga Total
               </button>
               <button 
                 type="button"
@@ -433,7 +440,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 }`}
                 title={selectedExercise === "all" ? "Selecione um exercício específico para ver a Carga Máxima" : ""}
               >
-                <TrendUp size={14} /> Carga Máxima
+                <TrendUp size={14} /> Carga Máx.
               </button>
             </div>
           </div>
@@ -459,9 +466,9 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                 <Tooltip content={({ active, payload }) => {
                   if (active && payload && payload.length) {
                     const data = payload[0].payload;
-                    const unit = statsMetric === "volume" ? " kg (Vol)" : " kg (Carga)";
+                    const unit = statsMetric === "volume" ? " kg (Vol)" : (statsMetric === "totalLoad" ? " kg (Carga Total)" : " kg (Máx)");
                     return (
-                      <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-xl p-2.5 shadow-md text-xs font-bold">
+                      <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-2xl p-2.5 shadow-md text-xs font-bold">
                         <p className="text-m3-on-surface-variant mb-0.5">{data.rangeLabel}</p>
                         <p className="text-sm text-emerald-400">
                           {payload[0].value}{unit}
@@ -481,7 +488,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   };
 
   const WidgetHistory = () => (
-      <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
+      <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/10 space-y-4">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-m3-on-surface-variant">
@@ -496,7 +503,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-1 bg-m3-surface-container-low p-1 rounded-xl border border-m3-outline/5 text-[10px] font-bold">
+          <div className="grid grid-cols-3 gap-1 bg-m3-surface-container-low p-1 rounded-2xl border border-m3-outline/5 text-[10px] font-bold">
             <button onClick={() => setChartType("calories")} className={`py-2 px-0 rounded-lg transition-all flex items-center justify-center gap-1 ${chartType === "calories" ? 'bg-orange-500/10 text-orange-500 border border-orange-500/20' : 'text-m3-on-surface-variant'}`}>
               <Target size={14} /> Cal
             </button>
@@ -524,7 +531,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                   const data = payload[0].payload;
                   const unit = chartType === "calories" ? " kcal" : chartType === "water" ? " ml" : " kg";
                   return (
-                    <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-xl p-2.5 shadow-md text-xs font-bold">
+                    <div className="bg-m3-surface-container-high border border-m3-outline/10 rounded-2xl p-2.5 shadow-md text-xs font-bold">
                       <p className="text-m3-on-surface-variant mb-0.5">{data.dateFull}</p>
                       <p className={`text-sm ${chartType === "calories" ? 'text-orange-400' : chartType === "water" ? 'text-blue-400' : 'text-emerald-400'}`}>
                         {payload[0].value}{unit}
@@ -542,7 +549,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   );
 
   const WidgetProfile = () => (
-      <div className="bg-m3-surface-container-low rounded-3xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 space-y-3 shadow-sm border border-m3-outline/10">
+      <div className="bg-m3-surface-container-low rounded-2xl transition-transform hover:scale-[1.02] active:scale-[0.98] p-5 space-y-3 shadow-sm border border-m3-outline/10">
         <h2 className="text-lg font-medium text-m3-on-background mb-1">Detalhes do Perfil</h2>
         <div className="flex justify-between items-center py-2 border-b border-m3-outline/10">
           <span className="text-m3-on-surface-variant text-sm">Nome</span>
@@ -636,7 +643,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
                           <Icon size={24} className={isActive ? wInfo?.color : "text-m3-on-surface-variant"} weight={isActive ? "fill" : "regular"} />
                           <span className="font-bold text-sm text-m3-on-background capitalize">{wInfo?.label || widgetId}</span>
                         </div>
-                        <div className="flex gap-1 bg-m3-surface rounded-xl p-1 shadow-inner border border-m3-outline/5">
+                        <div className="flex gap-1 bg-m3-surface rounded-2xl p-1 shadow-inner border border-m3-outline/5">
                           {isActive && <button disabled={isFirst} onClick={() => moveWidget(activeIndex, -1)} className="p-2 hover:bg-m3-surface-container-high disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-colors" title="Subir"><CaretUp size={16} weight="bold" /></button>}
                           {isActive && <button disabled={isLast || activeLayout.length <= 1} onClick={() => moveWidget(activeIndex, 1)} className="p-2 hover:bg-m3-surface-container-high disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-colors" title="Descer"><CaretDown size={16} weight="bold" /></button>}
                           <button onClick={() => toggleWidget(widgetId)} className={`p-2 rounded-lg transition-colors ${isActive ? "text-m3-primary hover:bg-m3-primary/10" : "text-m3-on-surface-variant hover:bg-m3-surface-container-highest"}`} title={isActive ? "Ocultar card" : "Exibir card"}>{isActive ? <Eye size={18} weight="bold" /> : <EyeSlash size={18} weight="bold" />}</button>
@@ -654,7 +661,7 @@ export function StatsTab({ profile }: { profile: UserProfile }) {
   );
 }
 
-function WidgetMeasurements({ profileId, logs }: { profileId: number, logs: any[] }) {
+function WidgetMeasurements({ profileId, logs }: { profileId: string | number, logs: any[] | any }) {
   const [isLogging, setIsLogging] = useState(false);
   const [waist, setWaist] = useState('');
   const [chest, setChest] = useState('');
@@ -695,7 +702,7 @@ function WidgetMeasurements({ profileId, logs }: { profileId: number, logs: any[
   };
 
   return (
-    <div className="bg-m3-surface-container rounded-3xl p-5 shadow-sm border border-m3-outline/5 relative overflow-hidden">
+    <div className="bg-m3-surface-container rounded-2xl p-5 shadow-sm border border-m3-outline/5 relative overflow-hidden">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-m3-secondary-container text-m3-on-secondary-container rounded-lg">
@@ -717,18 +724,18 @@ function WidgetMeasurements({ profileId, logs }: { profileId: number, logs: any[
         {isLogging && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
             <div className="grid grid-cols-2 gap-3 mb-4 mt-2">
-              <input type="number" value={waist} onChange={e => setWaist(e.target.value)} placeholder="Cintura" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
-              <input type="number" value={chest} onChange={e => setChest(e.target.value)} placeholder="Peito" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
-              <input type="number" value={arm} onChange={e => setArm(e.target.value)} placeholder="Braço" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
-              <input type="number" value={thigh} onChange={e => setThigh(e.target.value)} placeholder="Coxa" className="bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none" />
+              <input type="number" value={waist} onChange={e => setWaist(e.target.value)} placeholder="Cintura" className="bg-m3-surface-container-high px-3 py-2 rounded-2xl outline-none" />
+              <input type="number" value={chest} onChange={e => setChest(e.target.value)} placeholder="Peito" className="bg-m3-surface-container-high px-3 py-2 rounded-2xl outline-none" />
+              <input type="number" value={arm} onChange={e => setArm(e.target.value)} placeholder="Braço" className="bg-m3-surface-container-high px-3 py-2 rounded-2xl outline-none" />
+              <input type="number" value={thigh} onChange={e => setThigh(e.target.value)} placeholder="Coxa" className="bg-m3-surface-container-high px-3 py-2 rounded-2xl outline-none" />
               <div className="col-span-2 space-y-1">
                 <label className="text-xs font-bold text-m3-on-surface-variant px-1">Foto de Progresso</label>
-                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="w-full bg-m3-surface-container-high px-3 py-2 rounded-xl outline-none text-sm file:mr-4 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-m3-primary/10 file:text-m3-primary hover:file:bg-m3-primary/20" />
+                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="w-full bg-m3-surface-container-high px-3 py-2 rounded-2xl outline-none text-sm file:mr-4 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-m3-primary/10 file:text-m3-primary hover:file:bg-m3-primary/20" />
                 {photoBase64 && (
                   <img src={photoBase64} alt="Preview" className="h-24 w-auto rounded-lg object-cover mt-2 mx-auto" />
                 )}
               </div>
-              <button onClick={handleSave} className="col-span-2 py-3 bg-m3-primary text-m3-on-primary font-bold rounded-xl mt-2">Salvar Medidas</button>
+              <button onClick={handleSave} className="col-span-2 py-3 bg-m3-primary text-m3-on-primary font-bold rounded-2xl mt-2">Salvar Medidas</button>
             </div>
           </motion.div>
         )}
@@ -738,8 +745,8 @@ function WidgetMeasurements({ profileId, logs }: { profileId: number, logs: any[
         {logs.length === 0 ? (
           <p className="text-sm text-m3-on-surface-variant w-full text-center py-4">Nenhuma medida registrada.</p>
         ) : (
-          logs.map((log) => (
-            <div key={log.id} className="min-w-[140px] shrink-0 bg-m3-surface-container-low rounded-xl p-3 border border-m3-outline/5 relative overflow-hidden flex flex-col justify-between">
+          logs.map((log: any) => (
+            <div key={log.id} className="min-w-[140px] shrink-0 bg-m3-surface-container-low rounded-2xl p-3 border border-m3-outline/5 relative overflow-hidden flex flex-col justify-between">
               <div>
                 <p className="text-xs font-bold text-m3-on-surface-variant mb-2">{log.dateStr.replace(/-/g, '/')}</p>
                 {log.waist && <p className="text-sm"><span className="opacity-70">Cintura:</span> <b>{log.waist}</b></p>}

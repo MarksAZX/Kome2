@@ -1,7 +1,7 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.kome.app',
+  appId: 'com.komedev.kome_',
   appName: 'Kome',
   webDir: 'dist',
   server: {

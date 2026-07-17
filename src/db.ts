@@ -1,10 +1,13 @@
-import Dexie, { Table } from 'dexie';
 import { createClient } from '@supabase/supabase-js';
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore, initializeFirestore, collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDocs } from 'firebase/firestore';
 
-// Interfaces for our models (identical to original schema to prevent compilation errors)
 export interface UserProfile {
-  id?: number;
+  id?: string;
+  uid?: string;
   name: string;
+  nickname?: string;
   weight: number;
   height: number;
   avatarUrl?: string;
@@ -34,19 +37,21 @@ export interface UserProfile {
   targetWeight?: number;
   goalFocusMinutes?: number;
   notificationsEnabled?: boolean;
+  onboardingCompleted?: boolean;
+  athleteType?: 'powerlifter' | 'regular' | 'sedentary';
 }
 
 export interface WeightLog {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   weight: number;
   timestamp: number;
   dateStr: string;
 }
 
 export interface MeasurementLog {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   dateStr: string;
   waist?: number;
   arm?: number;
@@ -57,8 +62,8 @@ export interface MeasurementLog {
 }
 
 export interface ExerciseLog {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   dateStr: string;
   exerciseName: string;
   sets: { weight: number; reps: number; rir?: number; isPerSide?: boolean }[];
@@ -66,16 +71,16 @@ export interface ExerciseLog {
 }
 
 export interface DailyStatus {
-  id?: number;
+  id?: string;
   dateStr: string;
-  profileId: number;
+  profileId: string;
   isTrainingDay: boolean;
   timestamp?: number;
 }
 
 export interface DietTemplate {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   name: string;
   meals: {
     mealName: string;
@@ -92,8 +97,8 @@ export interface DietTemplate {
 }
 
 export interface FoodLog {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   name: string;
   calories: number;
   protein?: number;
@@ -107,16 +112,16 @@ export interface FoodLog {
 }
 
 export interface WaterLog {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   amount: number;
   timestamp: number;
   dateStr: string;
 }
 
 export interface TaskItem {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   title: string;
   completed: boolean;
   category: 'fitness' | 'work' | 'personal' | 'study';
@@ -128,8 +133,8 @@ export interface TaskItem {
 }
 
 export interface WorkoutTemplate {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   name: string;
   description?: string;
   exercises: { name: string; sets: number; reps: number; rir?: number }[];
@@ -137,14 +142,15 @@ export interface WorkoutTemplate {
 }
 
 export interface FocusSession {
-  id?: number;
-  profileId: number;
+  id?: string;
+  profileId: string;
   durationMinutes: number;
   timestamp: number;
   dateStr: string;
 }
 
 export interface FoodCache {
+  id?: string;
   fdcId: number | string;
   description: string;
   foodNutrients: any[];
@@ -153,478 +159,330 @@ export interface FoodCache {
   isFavorite?: number;
 }
 
-export interface SyncQueueItem {
-  id?: number;
-  table: string;
-  key: any;
-  action: 'upsert' | 'delete';
-  timestamp: number;
+
+const firebaseConfig = {
+  apiKey: (import.meta as any).env?.VITE_FIREBASE_API_KEY || "AIzaSyAqIvDt5Cu9OxFWBRYeV_qeEGNSxNZLAWI",
+  authDomain: (import.meta as any).env?.VITE_FIREBASE_AUTH_DOMAIN || "komo-fa91c.firebaseapp.com",
+  projectId: (import.meta as any).env?.VITE_FIREBASE_PROJECT_ID || "komo-fa91c",
+  storageBucket: (import.meta as any).env?.VITE_FIREBASE_STORAGE_BUCKET || "komo-fa91c.firebasestorage.app",
+  messagingSenderId: (import.meta as any).env?.VITE_FIREBASE_MESSAGING_SENDER_ID || "523375020238",
+  appId: (import.meta as any).env?.VITE_FIREBASE_APP_ID || "1:523375020238:web:cbd4cb6ee6a69564a1a89f"
+};
+
+export const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const firestore = initializeFirestore(app, {
+  experimentalForceLongPolling: true,
+}, "ai-studio-kome-b3477dc0-8108-4735-a5f2-eb9a6c491ec7");
+
+// Simple pubsub for reactivity
+const listeners = new Set<() => void>();
+function emitChange() {
+  listeners.forEach(l => l());
 }
 
-// Supabase Credentials Config with standard client-side overrides
-const SUPABASE_URL = (import.meta as any).env?.VITE_SUPABASE_URL || 'https://dozgljcvctvpmpmptyyf.supabase.co';
-const SUPABASE_KEY = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || 'sb_publishable__npygR4GnZ0GO2IqrFhJKQ_ZGa3deCI';
+export function subscribeToSync(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
-export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+class FakeQuery {
+  items: any[];
+  constructor(items: any[]) { this.items = items; }
+  
+  equals(val: any) {
+    // If where was called with a string key, the logic must have stored it somehow.
+    // Actually, where() in fake dexie handles the filtering!
+    // We can assume where('key').equals(val) was called if we stored the key.
+    return this;
+  }
+  
+  reverse() {
+    this.items.reverse();
+    return this;
+  }
+  
+  sortBy(key: string) {
+    this.items.sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0));
+    return this;
+  }
+  
+  orderBy(key: string) {
+    return this.sortBy(key);
+  }
+  
+  limit(n: number) {
+    this.items = this.items.slice(0, n);
+    return this;
+  }
+  
+  filter(callback: (item: any) => boolean) {
+    this.items = this.items.filter(callback);
+    return this;
+  }
 
-export class KomeDatabase extends Dexie {
-  foodCache!: Table<FoodCache>;
-  weightLogs!: Table<WeightLog>;
-  measurementLogs!: Table<MeasurementLog>;
-  exerciseLogs!: Table<ExerciseLog>;
-  dailyStatus!: Table<DailyStatus>;
-  dailyStatuses!: Table<DailyStatus>;
-
-  profiles!: Table<UserProfile>;
-  foods!: Table<FoodLog>;
-  waterLogs!: Table<WaterLog>;
-  tasks!: Table<TaskItem>;
-  sessions!: Table<FocusSession>;
-  workoutTemplates!: Table<WorkoutTemplate>;
-  templates!: Table<DietTemplate>;
-  syncQueue!: Table<SyncQueueItem>;
-
-  constructor() {
-    super('KomeDatabase');
-    this.version(1).stores({
-      profiles: '++id, name',
-      foods: '++id, profileId, dateStr, timestamp',
-      tasks: '++id, profileId, dateStr, timestamp',
-      sessions: '++id, profileId, dateStr, timestamp'
-    });
-    this.version(2).stores({
-      profiles: '++id, name, weight, height, avatarUrl, iconName'
-    });
-    this.version(3).stores({
-      waterLogs: '++id, profileId, dateStr, timestamp'
-    });
-    this.version(4).stores({
-      templates: '++id, profileId'
-    });
-    this.version(5).stores({ foodCache: 'fdcId, searchTerms, lastUsed' });
-    this.version(6).stores({ foodCache: 'fdcId, searchTerms, lastUsed, isFavorite' });
-    this.version(7).stores({
-      weightLogs: '++id, profileId, dateStr, timestamp',
-      measurementLogs: '++id, profileId, dateStr',
-      exerciseLogs: '++id, profileId, dateStr, exerciseName',
-      dailyStatus: 'dateStr, profileId'
-    });
-    this.version(8).stores({
-      dailyStatuses: '++id, dateStr, profileId',
-      workoutTemplates: '++id, profileId'
-    });
-    // Add version 9 for local synchronization queue
-    this.version(9).stores({
-      syncQueue: '++id, table, key, action, timestamp'
-    });
+  and(callback: (item: any) => boolean) {
+    this.items = this.items.filter(callback);
+    return this;
+  }
+  
+  async toArray() {
+    return this.items;
+  }
+  
+  async first() {
+    return this.items[0];
   }
 }
 
-export const db = new KomeDatabase();
-
-// Sync Table mapping to match PostgreSQL tables
-export function mapToSupabaseTable(dexieTable: string): string {
-  switch (dexieTable) {
-    case 'profiles': return 'profiles';
-    case 'foods': return 'foods';
-    case 'waterLogs': return 'water_logs';
-    case 'tasks': return 'tasks';
-    case 'sessions': return 'sessions';
-    case 'workoutTemplates': return 'workout_templates';
-    case 'templates': return 'templates';
-    case 'weightLogs': return 'weight_logs';
-    case 'measurementLogs': return 'measurement_logs';
-    case 'exerciseLogs': return 'exercise_logs';
-    case 'dailyStatuses': return 'daily_statuses';
-    case 'foodCache': return 'food_cache';
-    default: return dexieTable;
+class FakeTable {
+  name: string;
+  data: any[] = [];
+  sub: any = null;
+  
+  constructor(name: string) {
+    this.name = name;
+  }
+  
+  startSync(uid: string) {
+    if (this.sub) this.sub();
+    const q = this.name === 'users' || this.name === 'profiles' 
+      ? collection(firestore, 'users')
+      : query(collection(firestore, this.name), where('uid', '==', uid));
+      
+    this.sub = onSnapshot(q, (snap) => {
+      this.data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      emitChange();
+    });
+  }
+  
+  stopSync() {
+    if (this.sub) this.sub();
+    this.data = [];
+  }
+  
+  where(fieldOrObj: any) {
+    let filtered = [...this.data];
+    let key = '';
+    
+    if (typeof fieldOrObj === 'object') {
+      filtered = filtered.filter(item => {
+        return Object.entries(fieldOrObj).every(([k, v]) => item[k] === v);
+      });
+    } else {
+      key = fieldOrObj;
+    }
+    
+    const queryObj = new FakeQuery(filtered);
+    const originalEquals = queryObj.equals.bind(queryObj);
+    queryObj.equals = (val: any) => {
+       queryObj.items = queryObj.items.filter(item => item[key] === val);
+       return queryObj;
+    };
+    return queryObj;
+  }
+  
+  orderBy(key: string) {
+    const q = new FakeQuery([...this.data]);
+    return q.sortBy(key);
+  }
+  
+  async toArray() {
+    return [...this.data];
+  }
+  
+  private cleanData(obj: any): any {
+    if (obj === null || obj === undefined) return null;
+    if (Array.isArray(obj)) {
+      return obj.map(item => this.cleanData(item));
+    }
+    if (typeof obj === 'object') {
+      const cleaned: any = {};
+      for (const key of Object.keys(obj)) {
+        const val = obj[key];
+        if (val === undefined) {
+          cleaned[key] = null;
+        } else {
+          cleaned[key] = this.cleanData(val);
+        }
+      }
+      return cleaned;
+    }
+    return obj;
+  }
+  
+  async add(item: any) {
+    if (!item.uid && auth.currentUser) {
+      item.uid = auth.currentUser.uid;
+    }
+    if (!item.profileId && auth.currentUser) {
+      item.profileId = auth.currentUser.uid;
+    }
+    const cleanedItem = this.cleanData(item);
+    const ref = await addDoc(collection(firestore, this.name === 'profiles' ? 'users' : this.name), cleanedItem);
+    return ref.id;
+  }
+  
+  async put(item: any) {
+    if (!item.uid && auth.currentUser) {
+      item.uid = auth.currentUser.uid;
+    }
+    if (!item.profileId && auth.currentUser) {
+      item.profileId = auth.currentUser.uid;
+    }
+    if (!item.id) {
+       return this.add(item);
+    }
+    const cleanedItem = this.cleanData(item);
+    const ref = doc(firestore, this.name === 'profiles' ? 'users' : this.name, item.id);
+    await setDoc(ref, cleanedItem);
+    return item.id;
+  }
+  
+  async update(id: string, changes: any) {
+    if (!changes.uid && auth.currentUser) {
+      changes.uid = auth.currentUser.uid;
+    }
+    if (!changes.profileId && auth.currentUser) {
+      changes.profileId = auth.currentUser.uid;
+    }
+    const cleanedChanges = this.cleanData(changes);
+    const ref = doc(firestore, this.name === 'profiles' ? 'users' : this.name, id);
+    await updateDoc(ref, cleanedChanges);
+  }
+  
+  async delete(id: string) {
+    const ref = doc(firestore, this.name === 'profiles' ? 'users' : this.name, id);
+    await deleteDoc(ref);
+  }
+  
+  async get(id: string) {
+    return this.data.find(d => d.id === id);
+  }
+  
+  async count() {
+    return this.data.length;
+  }
+  
+  async clear() {
+    for (const item of this.data) {
+      await this.delete(item.id);
+    }
+  }
+  
+  bulkAdd(items: any[]) {
+    return Promise.all(items.map(i => this.add(i)));
   }
 }
 
-// Dexie Hooks intercepting to sync state changes to Supabase in background
-let isSyncingPull = false;
+class FakeDexie {
+  profiles = new FakeTable('users');
+  foods = new FakeTable('foodLogs');
+  waterLogs = new FakeTable('waterLogs');
+  tasks = new FakeTable('tasks');
+  sessions = new FakeTable('sessions');
+  workoutTemplates = new FakeTable('workoutTemplates');
+  templates = new FakeTable('templates');
+  weightLogs = new FakeTable('weightLogs');
+  measurementLogs = new FakeTable('measurementLogs');
+  exerciseLogs = new FakeTable('exerciseLogs');
+  dailyStatuses = new FakeTable('dailyStatus');
+  foodCache = new FakeTable('foodCache');
+  
+  // No-op syncQueue
+  syncQueue = {
+    add: async () => {},
+    count: async () => 0,
+    delete: async () => {},
+    orderBy: () => new FakeQuery([])
+  };
 
-function enqueueSync(tableName: string, key: any, action: 'upsert' | 'delete') {
-  if (isSyncingPull) return;
-  db.syncQueue.add({
-    table: tableName,
-    key: key,
-    action: action,
-    timestamp: Date.now()
-  }).then(() => {
-    triggerSync();
-  }).catch(err => {
-    console.error('Error enqueuing sync:', err);
-  });
+  startSync(uid: string) {
+    this.profiles.startSync(uid);
+    this.foods.startSync(uid);
+    this.waterLogs.startSync(uid);
+    this.tasks.startSync(uid);
+    this.sessions.startSync(uid);
+    this.workoutTemplates.startSync(uid);
+    this.templates.startSync(uid);
+    this.weightLogs.startSync(uid);
+    this.measurementLogs.startSync(uid);
+    this.exerciseLogs.startSync(uid);
+    this.dailyStatuses.startSync(uid);
+    this.foodCache.startSync(uid);
+  }
+  
+  stopSync() {
+    this.profiles.stopSync();
+    this.foods.stopSync();
+    this.waterLogs.stopSync();
+    this.tasks.stopSync();
+    this.sessions.stopSync();
+    this.workoutTemplates.stopSync();
+    this.templates.stopSync();
+    this.weightLogs.stopSync();
+    this.measurementLogs.stopSync();
+    this.exerciseLogs.stopSync();
+    this.dailyStatuses.stopSync();
+    this.foodCache.stopSync();
+  }
+
+  async delete() {
+    await this.profiles.clear();
+    await this.foods.clear();
+    await this.waterLogs.clear();
+    await this.tasks.clear();
+    await this.sessions.clear();
+    await this.workoutTemplates.clear();
+    await this.templates.clear();
+    await this.weightLogs.clear();
+    await this.measurementLogs.clear();
+    await this.exerciseLogs.clear();
+    await this.dailyStatuses.clear();
+    await this.foodCache.clear();
+  }
+
+  async wipeFullDatabase() {
+    const collectionsToClear = [
+      'users',
+      'foodLogs',
+      'waterLogs',
+      'tasks',
+      'sessions',
+      'workoutTemplates',
+      'templates',
+      'weightLogs',
+      'measurementLogs',
+      'exerciseLogs',
+      'dailyStatus',
+      'foodCache'
+    ];
+    
+    for (const colName of collectionsToClear) {
+      try {
+        const snap = await getDocs(collection(firestore, colName));
+        for (const document of snap.docs) {
+          await deleteDoc(doc(firestore, colName, document.id));
+        }
+      } catch (e) {
+        console.error(`Erro ao limpar coleção ${colName}:`, e);
+      }
+    }
+  }
 }
 
-const tablesToSync = [
-  'profiles', 'foods', 'waterLogs', 'tasks', 'sessions', 
-  'workoutTemplates', 'templates', 'weightLogs', 
-  'measurementLogs', 'exerciseLogs', 'dailyStatuses', 'foodCache'
-];
+export const db = new FakeDexie();
 
-tablesToSync.forEach(tableName => {
-  const table = (db as any)[tableName];
-  if (!table) return;
-
-  table.hook('creating', function(this: any, primKey: any, obj: any) {
-    this.onsuccess = function(actualKey: any) {
-      enqueueSync(tableName, actualKey, 'upsert');
-    };
-  });
-
-  table.hook('updating', function(this: any, mods: any, primKey: any) {
-    this.onsuccess = function() {
-      enqueueSync(tableName, primKey, 'upsert');
-    };
-  });
-
-  table.hook('deleting', function(this: any, primKey: any) {
-    this.onsuccess = function() {
-      enqueueSync(tableName, primKey, 'delete');
-    };
-  });
+// Auth state listener to handle sync
+auth.onAuthStateChanged((user) => {
+  if (user) {
+    db.startSync(user.uid);
+  } else {
+    db.stopSync();
+  }
 });
 
-// Sync Status Listeners Engine
+// Polyfill exports
+export function getMissingTables() { return []; }
+export async function triggerSync() {}
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'missing_tables' | 'error';
-let currentSyncStatus: SyncStatus = 'idle';
-let syncStatusListeners: ((status: SyncStatus, pendingCount: number) => void)[] = [];
-let missingTablesList: string[] = [];
-
-export function subscribeToSync(listener: (status: SyncStatus, pendingCount: number) => void) {
-  syncStatusListeners.push(listener);
-  // Emit initial values
-  db.syncQueue.count().then(count => {
-    listener(currentSyncStatus, count);
-  });
-  return () => {
-    syncStatusListeners = syncStatusListeners.filter(l => l !== listener);
-  };
-}
-
-function updateSyncStatus(status: SyncStatus) {
-  currentSyncStatus = status;
-  db.syncQueue.count().then(count => {
-    syncStatusListeners.forEach(l => l(status, count));
-  });
-}
-
-export function getMissingTables() {
-  return missingTablesList;
-}
-
-let isSyncingQueue = false;
-
-export async function triggerSync() {
-  if (isSyncingQueue) return;
-  isSyncingQueue = true;
-  updateSyncStatus('syncing');
-
-  try {
-    while (true) {
-      const job = await db.syncQueue.orderBy('id').first();
-      if (!job) {
-        updateSyncStatus('idle');
-        break;
-      }
-
-      const supabaseTable = mapToSupabaseTable(job.table);
-      
-      if (job.action === 'upsert') {
-        const localTable = (db as any)[job.table];
-        if (!localTable) {
-          await db.syncQueue.delete(job.id!);
-          continue;
-        }
-        
-        const record = await localTable.get(job.key);
-        if (!record) {
-          await db.syncQueue.delete(job.id!);
-          continue;
-        }
-
-        // Clean values to prevent Postgres parsing errors
-        const preparedRecord = { ...record };
-
-        const { error } = await supabase
-          .from(supabaseTable)
-          .upsert(preparedRecord);
-
-        if (error) {
-          console.error(`Sync error on ${job.table} (upsert):`, error);
-          if (error.message?.includes('relation') && error.message?.includes('does not exist')) {
-            if (!missingTablesList.includes(supabaseTable)) {
-              missingTablesList.push(supabaseTable);
-            }
-            updateSyncStatus('missing_tables');
-            break;
-          } else if ((error as any).status === 0 || error.message?.includes('fetch') || error.message?.includes('network')) {
-            updateSyncStatus('offline');
-            break;
-          } else {
-            updateSyncStatus('error');
-            break;
-          }
-        }
-      } else if (job.action === 'delete') {
-        const { error } = await supabase
-          .from(supabaseTable)
-          .delete()
-          .eq('id', job.key);
-
-        if (error) {
-          console.error(`Sync error on ${job.table} (delete):`, error);
-          if (error.message?.includes('relation') && error.message?.includes('does not exist')) {
-            if (!missingTablesList.includes(supabaseTable)) {
-              missingTablesList.push(supabaseTable);
-            }
-            updateSyncStatus('missing_tables');
-            break;
-          } else if ((error as any).status === 0 || error.message?.includes('fetch') || error.message?.includes('network')) {
-            updateSyncStatus('offline');
-            break;
-          } else {
-            updateSyncStatus('error');
-            break;
-          }
-        }
-      }
-
-      // Dequeue finished task
-      await db.syncQueue.delete(job.id!);
-      updateSyncStatus('syncing');
-    }
-  } catch (err) {
-    console.error('Sync process crashed:', err);
-    updateSyncStatus('error');
-  } finally {
-    isSyncingQueue = false;
-  }
-}
-
-// Pulldown method for total cloud recovery/migration
-export async function pullAllFromSupabase() {
-  if (isSyncingPull) return;
-  isSyncingPull = true;
-  updateSyncStatus('syncing');
-
-  let successCount = 0;
-  let failCount = 0;
-
-  try {
-    for (const tableName of tablesToSync) {
-      const supabaseTable = mapToSupabaseTable(tableName);
-      const localTable = (db as any)[tableName];
-      if (!localTable) continue;
-
-      const { data, error } = await supabase.from(supabaseTable).select('*');
-      if (error) {
-        console.warn(`Could not pull table ${tableName}:`, error);
-        if (error.message?.includes('relation') && error.message?.includes('does not exist')) {
-          if (!missingTablesList.includes(supabaseTable)) {
-            missingTablesList.push(supabaseTable);
-          }
-        }
-        failCount++;
-        continue;
-      }
-
-      if (data && data.length > 0) {
-        await localTable.clear();
-        await localTable.bulkAdd(data);
-        successCount++;
-      }
-    }
-
-    if (failCount > 0 && successCount === 0) {
-      updateSyncStatus('missing_tables');
-    } else {
-      updateSyncStatus('idle');
-    }
-  } catch (err) {
-    console.error('Error pulling from Supabase:', err);
-    updateSyncStatus('error');
-  } finally {
-    isSyncingPull = false;
-  }
-}
-
-// Auto initializer
-export async function initDatabaseSync() {
-  try {
-    const profileCount = await db.profiles.count();
-    if (profileCount === 0) {
-      console.log('Local profiles empty. Pulling data from Supabase...');
-      await pullAllFromSupabase();
-    } else {
-      console.log('Local data present. Pushing any pending syncs...');
-      await triggerSync();
-    }
-  } catch (e) {
-    console.error('Failed to initialize database sync:', e);
-  }
-}
-
-// Auto-run sync on startup
-setTimeout(() => {
-  initDatabaseSync();
-}, 1000);
-
-// Comprehensive SQL script for direct copy-pasting to Supabase SQL editor
-export const SUPABASE_DDL = `-- DDL para criação das tabelas no Supabase (PostgreSQL)
--- Copie e cole este script diretamente no 'SQL Editor' do seu painel do Supabase.
-
--- 1. Tabela de Perfis
-CREATE TABLE IF NOT EXISTS "profiles" (
-  "id" SERIAL PRIMARY KEY,
-  "name" TEXT NOT NULL,
-  "weight" NUMERIC,
-  "height" NUMERIC,
-  "avatarUrl" TEXT,
-  "iconName" TEXT,
-  "goalCalories" INTEGER DEFAULT 2000,
-  "goalWater" NUMERIC DEFAULT 2,
-  "unitWeight" TEXT DEFAULT 'kg',
-  "unitHeight" TEXT DEFAULT 'cm',
-  "foodLayout" JSONB DEFAULT '[]'::jsonb,
-  "foodWidgetSizes" JSONB DEFAULT '{}'::jsonb,
-  "homeLayout" JSONB DEFAULT '[]'::jsonb,
-  "statsLayout" JSONB DEFAULT '[]'::jsonb,
-  "homeWidgetSizes" JSONB DEFAULT '{}'::jsonb,
-  "customMeals" JSONB DEFAULT '[]'::jsonb,
-  "sex" TEXT DEFAULT 'M',
-  "age" INTEGER,
-  "frequency" INTEGER,
-  "autoCalculateWater" BOOLEAN DEFAULT true,
-  "customCupSize" NUMERIC,
-  "goalProtein" INTEGER,
-  "goalCarbs" INTEGER,
-  "goalFat" INTEGER,
-  "goalCaloriesRest" INTEGER,
-  "goalProteinRest" INTEGER,
-  "goalCarbsRest" INTEGER,
-  "goalFatRest" INTEGER,
-  "targetWeight" NUMERIC,
-  "goalFocusMinutes" INTEGER DEFAULT 25,
-  "notificationsEnabled" BOOLEAN DEFAULT true
-);
-
--- 2. Tabela de Alimentos Registrados
-CREATE TABLE IF NOT EXISTS "foods" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "name" TEXT NOT NULL,
-  "calories" NUMERIC NOT NULL,
-  "protein" NUMERIC,
-  "carbs" NUMERIC,
-  "fat" NUMERIC,
-  "amount" NUMERIC,
-  "unit" TEXT,
-  "mealName" TEXT,
-  "timestamp" BIGINT NOT NULL,
-  "dateStr" TEXT NOT NULL
-);
-
--- 3. Tabela de Registro de Água
-CREATE TABLE IF NOT EXISTS "water_logs" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "amount" NUMERIC NOT NULL,
-  "timestamp" BIGINT NOT NULL,
-  "dateStr" TEXT NOT NULL
-);
-
--- 4. Tabela de Tarefas (Task List)
-CREATE TABLE IF NOT EXISTS "tasks" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "title" TEXT NOT NULL,
-  "completed" BOOLEAN NOT NULL DEFAULT false,
-  "category" TEXT NOT NULL,
-  "timestamp" BIGINT NOT NULL,
-  "dateStr" TEXT NOT NULL,
-  "order" INTEGER,
-  "recurrence" TEXT DEFAULT 'none',
-  "completedDates" JSONB DEFAULT '[]'::jsonb
-);
-
--- 5. Tabela de Sessões de Foco (Pomodoro)
-CREATE TABLE IF NOT EXISTS "sessions" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "durationMinutes" INTEGER NOT NULL,
-  "timestamp" BIGINT NOT NULL,
-  "dateStr" TEXT NOT NULL
-);
-
--- 6. Tabela de Templates de Treino
-CREATE TABLE IF NOT EXISTS "workout_templates" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "name" TEXT NOT NULL,
-  "description" TEXT,
-  "exercises" JSONB NOT NULL DEFAULT '[]'::jsonb,
-  "timestamp" BIGINT NOT NULL
-);
-
--- 7. Tabela de Templates de Dieta
-CREATE TABLE IF NOT EXISTS "templates" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "name" TEXT NOT NULL,
-  "meals" JSONB NOT NULL DEFAULT '[]'::jsonb
-);
-
--- 8. Tabela de Registro de Peso Corporal
-CREATE TABLE IF NOT EXISTS "weight_logs" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "weight" NUMERIC NOT NULL,
-  "timestamp" BIGINT NOT NULL,
-  "dateStr" TEXT NOT NULL
-);
-
--- 9. Tabela de Registro de Medidas Corporais
-CREATE TABLE IF NOT EXISTS "measurement_logs" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "dateStr" TEXT NOT NULL,
-  "waist" NUMERIC,
-  "arm" NUMERIC,
-  "chest" NUMERIC,
-  "thigh" NUMERIC,
-  "photoBase64" TEXT,
-  "timestamp" BIGINT NOT NULL
-);
-
--- 10. Tabela de Registro de Exercícios do Treino
-CREATE TABLE IF NOT EXISTS "exercise_logs" (
-  "id" SERIAL PRIMARY KEY,
-  "profileId" INTEGER NOT NULL,
-  "dateStr" TEXT NOT NULL,
-  "exerciseName" TEXT NOT NULL,
-  "sets" JSONB NOT NULL DEFAULT '[]'::jsonb,
-  "timestamp" BIGINT NOT NULL
-);
-
--- 11. Tabela de Status Diário (Dia de Treino / Descanso)
-CREATE TABLE IF NOT EXISTS "daily_statuses" (
-  "id" SERIAL PRIMARY KEY,
-  "dateStr" TEXT NOT NULL,
-  "profileId" INTEGER NOT NULL,
-  "isTrainingDay" BOOLEAN NOT NULL DEFAULT false,
-  "timestamp" BIGINT
-);
-
--- 12. Tabela de Cache de Alimentos (USDA)
-CREATE TABLE IF NOT EXISTS "food_cache" (
-  "fdcId" TEXT PRIMARY KEY,
-  "description" TEXT NOT NULL,
-  "foodNutrients" JSONB NOT NULL DEFAULT '[]'::jsonb,
-  "searchTerms" TEXT NOT NULL,
-  "lastUsed" BIGINT NOT NULL,
-  "isFavorite" INTEGER DEFAULT 0
-);
-`;

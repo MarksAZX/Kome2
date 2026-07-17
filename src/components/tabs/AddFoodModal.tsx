@@ -1,10 +1,9 @@
 import { getTodayStr } from "../../lib/date";
 import { X, MagnifyingGlass, Plus, Lightning, Barcode, Heart, ArrowLeft, Spinner, CaretDown } from "@phosphor-icons/react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useLiveQuery } from "../../hooks/useLiveQuery";
 import { useState, useEffect } from 'react';
 import { z } from 'zod';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
 import { useDebounceValue } from 'usehooks-ts';
 import { useAppStore } from '../../store';
 import { motion, AnimatePresence } from 'motion/react';
@@ -31,17 +30,15 @@ const STANDARD_FOODS: USDAFood[] = [
 ];
 
 export function AddFoodModal({
-  isOpen,
   onClose,
   mealName,
   profileId,
   editFood,
   onAdded,
 }: {
-  isOpen?: boolean;
   onClose: () => void;
   mealName: string;
-  profileId: number;
+  profileId: string | number;
   editFood?: any;
   onAdded?: () => void;
 }) {
@@ -49,9 +46,8 @@ export function AddFoodModal({
   const getNutrientValue = (food: USDAFood, id: number, term: string) => food.foodNutrients.find(n => n.nutrientId === id || n.nutrientName.toLowerCase().includes(term.toLowerCase()))?.value || 0;
 
   const [query, setQuery] = useState("");
-  const [debouncedQuery] = useDebounceValue(query, 500);
   
-  const { setIsLoadingAPI, isLoadingAPI } = useAppStore();
+  const { setIsLoadingAPI } = useAppStore();
   const [results, setResults] = useState<USDAFood[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -66,15 +62,6 @@ export function AddFoodModal({
   const [customFoodFat, setCustomFoodFat] = useState('');
   const [customFoodBarcode, setCustomFoodBarcode] = useState('');
   
-  const CustomFoodSchema = z.object({
-    name: z.string().min(2, "Nome muito curto"),
-    calories: z.number().min(0, "Calorias não podem ser negativas"),
-    protein: z.number().min(0).optional(),
-    carbs: z.number().min(0).optional(),
-    fat: z.number().min(0).optional(),
-  });
-  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
-
   const [selectedFood, setSelectedFood] = useState<USDAFood | null>(editFood ? {
     fdcId: editFood.id,
     description: editFood.name,
@@ -357,6 +344,15 @@ export function AddFoodModal({
           }
         }
 
+        // Strictly filter combined results to contain all words of the search query to show only relevant matches
+        if (query.trim() && !/^\d+$/.test(query.trim())) {
+          const queryTerms = normalizeStr(query).split(/\s+/).filter(Boolean);
+          combinedResults = combinedResults.filter(item => {
+            const itemDescNormalized = normalizeStr(item.description);
+            return queryTerms.every(term => itemDescNormalized.includes(term));
+          });
+        }
+
         setResults(combinedResults);
       } catch (err) {
         console.error("Error fetching USDA foods", err);
@@ -418,7 +414,7 @@ export function AddFoodModal({
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <motion.div
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-3xl p-4 shadow-2xl space-y-4 max-h-[85dvh] flex flex-col z-10"
+        className="relative w-full md:max-w-md mx-auto bg-m3-surface rounded-t-[32px] md:rounded-2xl p-4 shadow-2xl space-y-4 max-h-[85dvh] flex flex-col z-10"
       >
         <div className="flex justify-between items-center shrink-0">
           <div>
@@ -452,7 +448,7 @@ export function AddFoodModal({
                   placeholder="Ex: Iogurte Grego Frutas"
                   value={customFoodName}
                   onChange={e => setCustomFoodName(e.target.value)}
-                  className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
                   required
                 />
               </div>
@@ -465,7 +461,7 @@ export function AddFoodModal({
                     placeholder="0"
                     value={customFoodCalories}
                     onChange={e => setCustomFoodCalories(e.target.value)}
-                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
                   />
                 </div>
                 <div>
@@ -476,7 +472,7 @@ export function AddFoodModal({
                     step="0.1"
                     value={customFoodProtein}
                     onChange={e => setCustomFoodProtein(e.target.value)}
-                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
                   />
                 </div>
               </div>
@@ -490,7 +486,7 @@ export function AddFoodModal({
                     step="0.1"
                     value={customFoodCarbs}
                     onChange={e => setCustomFoodCarbs(e.target.value)}
-                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
                   />
                 </div>
                 <div>
@@ -501,7 +497,7 @@ export function AddFoodModal({
                     step="0.1"
                     value={customFoodFat}
                     onChange={e => setCustomFoodFat(e.target.value)}
-                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                    className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
                   />
                 </div>
               </div>
@@ -513,7 +509,7 @@ export function AddFoodModal({
                   placeholder="Ex: 7891234567890"
                   value={customFoodBarcode}
                   onChange={e => setCustomFoodBarcode(e.target.value)}
-                  className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
+                  className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl px-4 py-3.5 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium border border-transparent"
                 />
               </div>
             </div>
@@ -554,7 +550,7 @@ export function AddFoodModal({
                 setIsCustomFoodFormOpen(false);
               }}
               disabled={!customFoodName.trim()}
-              className="w-full py-4 rounded-xl bg-m3-primary text-m3-on-primary font-bold text-sm shadow-lg disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.98] transition-all"
+              className="w-full py-4 rounded-2xl bg-m3-primary text-m3-on-primary font-bold text-sm shadow-lg disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.98] transition-all"
             >
               Salvar e Continuar
             </button>
@@ -568,7 +564,7 @@ export function AddFoodModal({
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Alimento ou código de barras..."
-                className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-3xl pl-12 pr-24 py-4 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium"
+                className="w-full bg-m3-surface-container-highest text-m3-on-background rounded-2xl pl-12 pr-24 py-4 outline-none focus:ring-2 focus:ring-m3-primary transition-all text-sm font-medium"
                 autoFocus
               />
               <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -643,7 +639,7 @@ export function AddFoodModal({
                     whileHover={{ scale: 0.99 }}
                     whileTap={{ scale: 0.96 }}
                     onClick={() => handleSelectFood(food)}
-                    className="w-full text-left p-4 pr-12 rounded-3xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                    className="w-full text-left p-4 pr-12 rounded-2xl hover:bg-m3-surface-container-low transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                   >
                     <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                     <span className="text-xs font-medium text-m3-on-surface-variant">
@@ -653,12 +649,12 @@ export function AddFoodModal({
                   <button
                     onClick={async (e) => { 
                       e.stopPropagation(); 
-                      const exists = await db.foodCache.get(food.fdcId);
+                      const exists = await db.foodCache.get(String(food.fdcId));
                       if (exists) {
-                        await db.foodCache.update(food.fdcId, { isFavorite: exists.isFavorite ? 0 : 1 });
+                        await db.foodCache.update(String(food.fdcId), { isFavorite: exists.isFavorite ? 0 : 1 });
                       } else {
                         await db.foodCache.put({
-                          fdcId: food.fdcId,
+                          fdcId: String(food.fdcId),
                           description: food.description,
                           foodNutrients: food.foodNutrients,
                           searchTerms: food.description.toLowerCase(),
@@ -675,7 +671,7 @@ export function AddFoodModal({
               ))}
 
               {!isLoading && query && results.length === 0 && (
-                <div className="p-6 rounded-3xl bg-m3-surface-container-low border border-m3-outline/10 text-center space-y-4 my-4">
+                <div className="p-6 rounded-2xl bg-m3-surface-container-low border border-m3-outline/10 text-center space-y-4 my-4">
                   <div className="w-12 h-12 rounded-full bg-m3-primary/10 text-m3-primary flex items-center justify-center mx-auto">
                     <Plus size={24} weight="bold" />
                   </div>
@@ -720,7 +716,7 @@ export function AddFoodModal({
                               whileHover={{ scale: 0.99 }}
                               whileTap={{ scale: 0.96 }}
                               onClick={() => handleSelectFood(food)}
-                              className="w-full text-left p-4 pr-12 rounded-3xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                              className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                             >
                               <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                               <span className="text-xs font-medium text-m3-on-surface-variant">
@@ -756,7 +752,7 @@ export function AddFoodModal({
                           whileHover={{ scale: 0.99 }}
                           whileTap={{ scale: 0.96 }}
                           onClick={() => handleSelectFood(food)}
-                          className="w-full text-left p-4 pr-12 rounded-3xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
+                          className="w-full text-left p-4 pr-12 rounded-2xl bg-m3-surface-container-low hover:bg-m3-surface-container transition-colors border border-transparent hover:border-m3-outline/10 flex flex-col gap-1"
                         >
                           <span className="font-bold text-m3-on-background truncate">{food.description}</span>
                           <span className="text-xs font-medium text-m3-on-surface-variant">
@@ -767,12 +763,12 @@ export function AddFoodModal({
                           onClick={async (e) => { 
                             e.stopPropagation(); 
                             // Add to cache as favorite
-                            const exists = await db.foodCache.get(food.fdcId);
+                            const exists = await db.foodCache.get(String(food.fdcId));
                             if (exists) {
-                              await db.foodCache.update(food.fdcId, { isFavorite: 1 });
+                              await db.foodCache.update(String(food.fdcId), { isFavorite: 1 });
                             } else {
                               await db.foodCache.put({
-                                fdcId: food.fdcId,
+                                fdcId: String(food.fdcId),
                                 description: food.description,
                                 foodNutrients: food.foodNutrients,
                                 searchTerms: food.description.toLowerCase(),
@@ -804,7 +800,7 @@ export function AddFoodModal({
               </div>
             </div>
 
-            <div className="bg-m3-surface-container-low p-5 rounded-3xl mb-6 border border-m3-outline/10 shrink-0 space-y-4">
+            <div className="bg-m3-surface-container-low p-5 rounded-2xl mb-6 border border-m3-outline/10 shrink-0 space-y-4">
               <div className="flex justify-between items-end">
                 <div className="flex-1">
                   <div className="flex justify-between items-center mb-2">
@@ -833,7 +829,7 @@ export function AddFoodModal({
                         whileHover={{ scale: 1.02 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                        className="bg-m3-surface-container px-3 py-2 rounded-xl text-m3-on-background font-semibold flex items-center gap-1.5 outline-none select-none border border-m3-outline/10 hover:border-m3-primary/30 transition-all text-sm shrink-0"
+                        className="bg-m3-surface-container px-3 py-2 rounded-2xl text-m3-on-background font-semibold flex items-center gap-1.5 outline-none select-none border border-m3-outline/10 hover:border-m3-primary/30 transition-all text-sm shrink-0"
                       >
                         <span className="capitalize">{UNITS.find(u => u.value === unit)?.label || unit}</span>
                         <CaretDown size={14} className={`transition-transform duration-200 ${isDropdownOpen ? 'rotate-180' : ''}`} />
@@ -848,7 +844,7 @@ export function AddFoodModal({
                               animate={{ opacity: 1, y: 0, scale: 1 }}
                               exit={{ opacity: 0, y: -10, scale: 0.95 }}
                               transition={{ duration: 0.15 }}
-                              className="absolute right-0 mt-2 w-48 bg-m3-surface-container-highest border border-m3-outline/20 rounded-3xl shadow-xl py-2 z-50 max-h-60 overflow-y-auto"
+                              className="absolute right-0 mt-2 w-48 bg-m3-surface-container-highest border border-m3-outline/20 rounded-2xl shadow-xl py-2 z-50 max-h-60 overflow-y-auto"
                             >
                               {UNITS.map(u => (
                                 <button

@@ -191,7 +191,7 @@ export function ImageCropperModal({ imageSrc, isOpen, onClose, onConfirm }: Imag
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="w-full max-w-md bg-[#121410] rounded-3xl overflow-hidden border border-m3-outline/10 shadow-2xl flex flex-col"
+            className="w-full max-w-md bg-[#121410] rounded-2xl overflow-hidden border border-m3-outline/10 shadow-2xl flex flex-col"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-m3-outline/10 bg-[#1a1d17]">

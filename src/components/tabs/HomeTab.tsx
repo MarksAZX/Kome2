@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db, UserProfile, TaskItem } from '../../db';
+import { useAppStore } from '../../store';
+import { useLiveQuery } from '../../hooks/useLiveQuery';
+import { db, UserProfile } from '../../db';
 import { 
   CheckCircle, 
   Circle, 
   Plus, 
   X, 
   ListChecks, 
-  User,
   SquaresFour,
   Eye,
   EyeSlash,
@@ -31,16 +31,17 @@ import { calculateBMI } from '../../lib/health';
 import { useDailyGoals } from '../../hooks/useDailyGoals';
 import { TaskList } from './TaskList';
 
-const DEFAULT_HOME_LAYOUT = ["calories", "water", "tasks", "bmi", "weight", "focus", "protein"];
+const DEFAULT_HOME_LAYOUT = ["calories", "water", "tasks", "bmi", "weight", "protein"];
 
 export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?: () => void }) {
+  const { setActiveTab } = useAppStore();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskCategory, setNewTaskCategory] = useState<'fitness' | 'work' | 'personal' | 'study'>('personal');
   const [newTaskRecurrence, setNewTaskRecurrence] = useState<'none' | 'daily' | 'custom'>('none');
   const [isLayoutEditOpen, setIsLayoutEditOpen] = useState(false);
   
-  const { isTrainingDay, currentGoalCalories, currentGoalProtein, today } = useDailyGoals(profile);
+  const { currentGoalCalories, currentGoalProtein, today } = useDailyGoals(profile);
   const allTasks = useLiveQuery(() => db.tasks.where('profileId').equals(profile.id!).toArray(), [profile.id]);
   
   // Filter tasks that belong to today (either created today or recurring)
@@ -78,10 +79,6 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   const goalProtein = currentGoalProtein || Math.round((currentGoalCalories * 0.3) / 4);
   const progressProtein = Math.min(100, (todayProtein / goalProtein) * 100);
 
-  const todayFocusMinutes = sessions?.reduce((acc, s) => acc + s.durationMinutes, 0) || 0;
-  const goalFocusMinutes = profile.goalFocusMinutes || 25;
-  const progressFocus = Math.min(100, (todayFocusMinutes / goalFocusMinutes) * 100);
-
   const todayWater = todayWaterLogs?.reduce((acc, w) => acc + w.amount, 0) || 0;
   const goalWater = profile.goalWater || 2000;
   const progressWater = Math.min(100, (todayWater / goalWater) * 100);
@@ -93,12 +90,33 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   const ActiveIconConfig = AVATAR_ICONS[profile.iconName || 'User'] || AVATAR_ICONS.User;
   const ActiveIcon = ActiveIconConfig.icon;
 
-  const activeLayout = profile.homeLayout || DEFAULT_HOME_LAYOUT;
   const widgetSizes = profile.homeWidgetSizes || {};
+
+  const getWidgetPriority = (widgetId: string) => {
+    switch (widgetId) {
+      case "tasks":
+        return tasks.length === 0 ? -1 : 1 - (completedCount / tasks.length);
+      case "water":
+        return todayWater < goalWater ? 1 - (todayWater / goalWater) : -2;
+      case "calories":
+        return todayCalories < currentGoalCalories ? 1 - (todayCalories / currentGoalCalories) : -3;
+      case "protein":
+        return todayProtein < goalProtein ? 1 - (todayProtein / goalProtein) : -4;
+      case "weight":
+        return -5;
+      case "bmi":
+        return -6;
+      default:
+        return -10;
+    }
+  };
+
+  const rawLayout = profile.homeLayout || DEFAULT_HOME_LAYOUT;
+  const activeLayout = [...rawLayout].sort((a, b) => getWidgetPriority(b) - getWidgetPriority(a));
 
   const toggleWidget = async (widgetId: string) => {
     if (!profile.id) return;
-    let newLayout = [...activeLayout];
+    let newLayout = [...rawLayout];
     if (newLayout.includes(widgetId)) {
       newLayout = newLayout.filter((id) => id !== widgetId);
     } else {
@@ -118,16 +136,6 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
     });
   };
 
-  const moveWidget = async (index: number, direction: -1 | 1) => {
-    if (!profile.id) return;
-    const newLayout = [...activeLayout];
-    if (index + direction < 0 || index + direction >= newLayout.length) return;
-    const temp = newLayout[index];
-    newLayout[index] = newLayout[index + direction];
-    newLayout[index + direction] = temp;
-    await db.profiles.update(profile.id, { homeLayout: newLayout });
-  };
-
   const handleAddWater = async () => {
     if (!profile.id) return;
     await db.waterLogs.add({
@@ -139,7 +147,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   };
 
   const WidgetWater = () => (
-    <div className="bg-m3-surface-container rounded-3xl p-5 relative overflow-hidden shadow-sm flex flex-col justify-between h-40 border border-m3-outline/5">
+    <div className="bg-m3-surface-container rounded-2xl p-5 relative overflow-hidden shadow-sm flex flex-col justify-between h-40 border border-m3-outline/5">
       <div className="flex justify-between items-start">
         <h2 className="text-blue-600 font-bold text-xs tracking-wider uppercase flex items-center gap-1.5">
           <Drop size={16} weight="fill" /> Água
@@ -166,7 +174,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   );
 
   const WidgetCalories = () => (
-    <div className="bg-m3-surface-container rounded-3xl p-5 relative overflow-hidden shadow-sm flex flex-col justify-between h-40 border border-m3-outline/5">
+    <div className="bg-m3-surface-container rounded-2xl p-5 relative overflow-hidden shadow-sm flex flex-col justify-between h-40 border border-m3-outline/5">
       <h2 className="text-orange-500 font-bold text-xs tracking-wider uppercase flex items-center gap-1.5">
         <Fire size={16} weight="fill" /> Calorias
       </h2>
@@ -188,7 +196,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   );
 
   const WidgetTasks = () => (
-    <div className="bg-m3-surface-container rounded-3xl p-5 relative overflow-hidden shadow-sm flex flex-col justify-between h-40 border border-m3-outline/5">
+    <div className="bg-m3-surface-container rounded-2xl p-5 relative overflow-hidden shadow-sm flex flex-col justify-between h-40 border border-m3-outline/5">
       <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
         <ListChecks size={80} />
       </div>
@@ -215,7 +223,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   );
 
   const WidgetBMI = () => (
-    <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.01] p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm">
+    <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.01] p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm">
       <span className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
         <Target size={16} className="text-teal-400" weight="fill" /> IMC
       </span>
@@ -246,7 +254,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
   };
 
   const WidgetWeight = () => (
-    <div className="bg-m3-surface-container rounded-3xl transition-transform hover:scale-[1.01] p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm relative">
+    <div className="bg-m3-surface-container rounded-2xl transition-transform hover:scale-[1.01] p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm relative">
       <span className="text-xs font-bold text-m3-on-surface-variant uppercase tracking-wider flex items-center justify-between">
         <span className="flex items-center gap-1.5"><TrendUp size={16} className="text-blue-500" weight="fill" /> Peso</span>
         <button onClick={() => setIsLoggingWeight(true)} className="text-m3-primary hover:bg-m3-primary/10 rounded-full p-1"><Plus size={16} weight="bold" /></button>
@@ -257,11 +265,11 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
           <input 
             type="number" step="0.1" autoFocus
             value={newWeight} onChange={e => setNewWeight(e.target.value)}
-            className="w-full bg-m3-surface rounded-xl px-3 py-2 outline-none text-sm font-bold text-m3-on-surface focus:ring-2 focus:ring-m3-primary border border-m3-outline/10"
+            className="w-full bg-m3-surface rounded-2xl px-3 py-2 outline-none text-sm font-bold text-m3-on-surface focus:ring-2 focus:ring-m3-primary border border-m3-outline/10"
             placeholder="Kg..."
           />
-          <button type="submit" className="bg-m3-primary text-m3-on-primary rounded-xl p-2"><CheckCircle size={16} weight="fill" /></button>
-          <button type="button" onClick={() => setIsLoggingWeight(false)} className="bg-m3-surface-container-highest text-m3-on-surface p-2 rounded-xl"><X size={16} /></button>
+          <button type="submit" className="bg-m3-primary text-m3-on-primary rounded-2xl p-2"><CheckCircle size={16} weight="fill" /></button>
+          <button type="button" onClick={() => setIsLoggingWeight(false)} className="bg-m3-surface-container-highest text-m3-on-surface p-2 rounded-2xl"><X size={16} /></button>
         </form>
       ) : (
         <div>
@@ -281,28 +289,8 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
     </div>
   );
 
-  const WidgetFocus = () => (
-    <div className="bg-m3-surface-container rounded-3xl p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm">
-      <div className="flex justify-between items-center">
-        <span className="text-xs font-bold text-purple-500 uppercase tracking-wider flex items-center gap-1.5">
-          <Clock size={16} weight="fill" /> Foco
-        </span>
-        <span className="text-xs font-black text-purple-500 bg-purple-500/10 px-2 py-0.5 rounded-full">{Math.round(progressFocus)}%</span>
-      </div>
-      <div>
-        <span className="text-3xl font-black text-m3-on-background block leading-none">
-          {todayFocusMinutes}
-          <span className="text-sm text-m3-on-surface-variant ml-1 font-bold">/ {goalFocusMinutes}m</span>
-        </span>
-        <div className="h-2 w-full bg-purple-500/10 rounded-full overflow-hidden mt-3">
-          <motion.div initial={{ width: 0 }} animate={{ width: `${progressFocus}%` }} className="h-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.5)]" />
-        </div>
-      </div>
-    </div>
-  );
-
   const WidgetProtein = () => (
-    <div className="bg-m3-surface-container rounded-3xl p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm">
+    <div className="bg-m3-surface-container rounded-2xl p-5 flex flex-col justify-between h-40 border border-m3-outline/5 shadow-sm">
       <div className="flex justify-between items-center">
         <span className="text-xs font-bold text-amber-600 uppercase tracking-wider flex items-center gap-1.5">
           <Brain size={16} weight="fill" /> Proteína
@@ -326,8 +314,12 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
       <header className="pt-2 flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-black text-m3-on-background tracking-tight">Olá, {profile.name.split(' ')[0]}</h1>
-          <p className="text-m3-on-surface-variant font-medium mt-1 capitalize text-sm">
+          <p className="text-m3-on-surface-variant font-medium mt-1 capitalize text-sm flex items-center gap-2 flex-wrap">
             {format(new Date(), "EEEE, d 'de' MMMM", { locale: ptBR })}
+            <span className="inline-flex items-center gap-1 bg-m3-primary/10 text-m3-primary text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-m3-primary animate-pulse" />
+              Painel Inteligente
+            </span>
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -338,7 +330,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
           >
             <SquaresFour size={24} weight="fill" />
           </button>
-          <button onClick={onLogout} className={`w-14 h-14 rounded-full flex items-center justify-center overflow-hidden border-2 border-m3-surface-container shadow-sm ${profile.avatarUrl && !imgError ? 'bg-m3-surface-container' : ActiveIconConfig.bg}`}>
+          <button onClick={() => setActiveTab('settings')} className={`w-14 h-14 rounded-full flex items-center justify-center overflow-hidden border-2 border-m3-surface-container shadow-sm ${profile.avatarUrl && !imgError ? 'bg-m3-surface-container' : ActiveIconConfig.bg}`}>
             {profile.avatarUrl && !imgError ? (
               <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" onError={() => setImgError(true)} />
             ) : (
@@ -349,7 +341,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
       </header>
 
       {/* Dynamic Layout of Widgets */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 auto-rows-max">
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 auto-rows-max grid-flow-dense">
         <AnimatePresence>
           {activeLayout.map((widgetId) => {
             const size = widgetSizes[widgetId] || (widgetId === "calories" || widgetId === "tasks" ? "large" : "small");
@@ -369,7 +361,6 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
                 {widgetId === "tasks" && <WidgetTasks />}
                 {widgetId === "bmi" && <WidgetBMI />}
                 {widgetId === "weight" && <WidgetWeight />}
-                {widgetId === "focus" && <WidgetFocus />}
                 {widgetId === "protein" && <WidgetProtein />}
               </motion.div>
             );
@@ -406,16 +397,20 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
                   </button>
                 </div>
                 
+                <div className="bg-m3-surface-container-low p-4 rounded-2xl border border-m3-outline/10 text-xs text-m3-on-surface-variant font-medium mb-6 leading-relaxed flex items-start gap-2.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-m3-primary shrink-0 mt-1.5 animate-pulse" />
+                  <p>
+                    <strong>Organização Inteligente:</strong> Os cards ativos se auto-organizam automaticamente na sua Home. Metas diárias pendentes sempre sobem para o topo para manter seu foco no que falta concluir!
+                  </p>
+                </div>
+
                 <div className="space-y-3 mb-6">
                   {/* Combine active layout + missing widgets from DEFAULT */}
                   {[
                     ...activeLayout, 
                     ...DEFAULT_HOME_LAYOUT.filter(id => !activeLayout.includes(id))
-                  ].map((widgetId, index) => {
+                  ].map((widgetId) => {
                     const isActive = activeLayout.includes(widgetId);
-                    const activeIndex = activeLayout.indexOf(widgetId);
-                    const isFirst = activeIndex === 0;
-                    const isLast = activeIndex === activeLayout.length - 1;
                     const size = widgetSizes[widgetId] || (widgetId === "calories" || widgetId === "tasks" ? "large" : "small");
 
                     const labels: Record<string, { label: string, icon: any, color: string }> = {
@@ -424,7 +419,6 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
                       tasks: { label: "Tarefas", icon: ListChecks, color: "text-m3-primary" },
                       bmi: { label: "IMC", icon: Target, color: "text-teal-500" },
                       weight: { label: "Peso", icon: TrendUp, color: "text-blue-500" },
-                      focus: { label: "Foco", icon: Clock, color: "text-purple-500" },
                       protein: { label: "Proteína", icon: Brain, color: "text-amber-500" },
                     };
                     const wInfo = labels[widgetId];
@@ -444,7 +438,7 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
                           <span className="font-bold text-sm text-m3-on-background capitalize">{wInfo?.label || widgetId}</span>
                         </div>
                         
-                        <div className="flex gap-1 bg-m3-surface rounded-xl p-1 shadow-inner border border-m3-outline/5">
+                        <div className="flex gap-1 bg-m3-surface rounded-2xl p-1 shadow-inner border border-m3-outline/5">
                           {/* Size Toggle */}
                           {isActive && (
                             <button
@@ -453,30 +447,6 @@ export function HomeTab({ profile, onLogout }: { profile: UserProfile, onLogout?
                               title={size === "large" ? "Diminuir" : "Aumentar"}
                             >
                               {size === "large" ? <ArrowsIn size={16} weight="bold" /> : <ArrowsOut size={16} weight="bold" />}
-                            </button>
-                          )}
-                          
-                          {/* Reorder Up */}
-                          {isActive && (
-                            <button
-                              disabled={isFirst}
-                              onClick={() => moveWidget(activeIndex, -1)}
-                              className="p-2 hover:bg-m3-surface-container-high disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-colors"
-                              title="Subir"
-                            >
-                              <CaretUp size={16} weight="bold" />
-                            </button>
-                          )}
-
-                          {/* Reorder Down */}
-                          {isActive && (
-                            <button
-                              disabled={isLast || activeLayout.length <= 1}
-                              onClick={() => moveWidget(activeIndex, 1)}
-                              className="p-2 hover:bg-m3-surface-container-high disabled:opacity-30 rounded-lg text-m3-on-surface-variant transition-colors"
-                              title="Descer"
-                            >
-                              <CaretDown size={16} weight="bold" />
                             </button>
                           )}
 
