@@ -520,7 +520,7 @@ export function AddFoodModal({
                   foodNutrients: nutrients
                 };
 
-                // Store in Firebase Firestore Cache
+                // Store in Supabase Cache
                 await db.foodCache.put({
                   fdcId: newFdcId,
                   description: customFoodName.trim(),

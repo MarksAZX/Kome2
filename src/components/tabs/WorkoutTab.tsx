@@ -120,7 +120,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
   const [confirmDialog, setConfirmDialog] = useState({ isOpen: false, title: "", message: "", confirmText: "Confirmar", cancelText: "Cancelar", isDestructive: false, onConfirm: () => {} });
   const closeConfirm = () => setConfirmDialog(prev => ({ ...prev, isOpen: false }));
   
-  // Real-time reactive query of public profiles via Firebase Firestore
+  // Real-time reactive query of public profiles via Supabase
   const allProfiles = useLiveQuery(() => db.publicProfiles.toArray(), []);
   
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);

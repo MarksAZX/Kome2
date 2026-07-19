@@ -1,5 +1,5 @@
 import { useAppStore } from '../store';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { House, ForkKnife, ChartBar, Gear, Barbell } from '@phosphor-icons/react';
 import { useLiveQuery } from '../hooks/useLiveQuery';
@@ -18,6 +18,27 @@ export function MainApp({ profileId, onLogout }: { profileId: string, onLogout: 
   const isLoadingAny = useAppStore(s => s.isLoadingAPI || s.isLoadingDB);
 
   const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId]);
+  const hasSyncedProfiles = useLiveQuery(() => db.profiles.hasSynced, [profileId]);
+
+  useEffect(() => {
+    if (hasSyncedProfiles && !profile) {
+      console.log("No profile found after sync. Creating default profile...");
+      db.profiles.add({
+        id: profileId,
+        uid: profileId,
+        email: "",
+        name: "Usuário",
+        nickname: "user_" + Math.random().toString(36).substring(2, 7),
+        weight: 70,
+        height: 170,
+        goalCalories: 2000,
+        goalWater: 2,
+        sex: 'M',
+        frequency: 3,
+        onboardingCompleted: false
+      });
+    }
+  }, [hasSyncedProfiles, profile, profileId]);
 
   if (!profile) {
     return (

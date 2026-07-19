@@ -2,7 +2,17 @@ import { useState, useEffect } from 'react';
 import { subscribeToSync } from '../db';
 
 export function useLiveQuery<T>(querier: () => T | Promise<T>, deps: any[] = []): T | undefined {
-  const [data, setData] = useState<T>();
+  const [data, setData] = useState<T>(() => {
+    try {
+      const initial = querier();
+      if (initial instanceof Promise) {
+        return undefined as any;
+      }
+      return initial;
+    } catch (e) {
+      return undefined as any;
+    }
+  });
 
   useEffect(() => {
     let mounted = true;

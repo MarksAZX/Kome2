@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { auth, db, checkNicknameExists } from '../db';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
+import { auth, db, checkNicknameExists, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from '../db';
 import { UserCircle, Lock, EnvelopeSimple, At } from '@phosphor-icons/react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -55,8 +54,70 @@ export function AuthScreen({ onLogin }: { onLogin: (uid: string) => void }) {
         await sendPasswordResetEmail(auth, email);
         setResetSent(true);
       } else if (isLogin) {
-        const cred = await signInWithEmailAndPassword(auth, email, password);
-        onLogin(cred.user.uid);
+        try {
+          const cred = await signInWithEmailAndPassword(auth, email, password);
+          onLogin(cred.user.uid);
+        } catch (signInErr: any) {
+          const errMsg = signInErr.message || '';
+          const errCode = signInErr.code || '';
+          const isCredentialError = errCode === 'auth/wrong-password' || errMsg.includes('wrong-password') ||
+                                    errCode === 'auth/user-not-found' || errMsg.includes('user-not-found') ||
+                                    errCode === 'auth/invalid-credential' || errMsg.toLowerCase().includes('invalid credential') ||
+                                    errMsg.includes('Invalid login credentials');
+          
+          if (isCredentialError) {
+            // Se as credenciais não existem (banco de dados limpo ou conta nova), cria a conta automaticamente
+            try {
+              const generatedNickname = email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'usuario';
+              let finalNickname = generatedNickname;
+              const exists = await checkNicknameExists(finalNickname);
+              if (exists) {
+                finalNickname = `${generatedNickname}${Math.floor(Math.random() * 1000)}`;
+              }
+              
+              const cred = await createUserWithEmailAndPassword(auth, email, password);
+              
+              // Create user profile
+              await db.profiles.add({
+                id: cred.user.uid,
+                uid: cred.user.uid,
+                email: cred.user.email,
+                name: finalNickname,
+                nickname: finalNickname,
+                weight: 70,
+                height: 170,
+                goalCalories: 2000,
+                goalWater: 2,
+                sex: 'M',
+                frequency: 3,
+              });
+              
+              // Create public profile
+              await db.publicProfiles.add({
+                id: cred.user.uid,
+                uid: cred.user.uid,
+                name: finalNickname,
+                nickname: finalNickname,
+                xp: 0,
+                maxWeight: 0,
+                avatarUrl: null,
+                iconName: 'User'
+              });
+              
+              onLogin(cred.user.uid);
+              return;
+            } catch (signUpErr: any) {
+              const signUpMsg = signUpErr.message || '';
+              if (signUpMsg.includes('already registered') || signUpMsg.includes('already-in-use')) {
+                throw signInErr; // Na verdade é senha incorreta para e-mail existente
+              } else {
+                throw signUpErr;
+              }
+            }
+          } else {
+            throw signInErr;
+          }
+        }
       } else {
         if (nicknameError) {
           setError('Corrija os erros no nickname.');
@@ -107,18 +168,19 @@ export function AuthScreen({ onLogin }: { onLogin: (uid: string) => void }) {
       console.error(err);
       const errCode = err.code || '';
       const errMsg = err.message || '';
-      if (errCode === 'auth/email-already-in-use' || errMsg.includes('email-already-in-use')) {
+      if (errCode === 'auth/email-already-in-use' || errMsg.includes('email-already-in-use') || errMsg.includes('User already registered')) {
         setError('Este e-mail já está em uso.');
       } else if (
         errCode === 'auth/wrong-password' || errMsg.includes('wrong-password') ||
         errCode === 'auth/user-not-found' || errMsg.includes('user-not-found') ||
-        errCode === 'auth/invalid-credential' || errMsg.includes('invalid-credential')
+        errCode === 'auth/invalid-credential' || errMsg.toLowerCase().includes('invalid credential') ||
+        errMsg.includes('Invalid login credentials')
       ) {
-        setError('E-mail ou senha inválidos.');
+        setError('E-mail ou senha inválidos. Se você usava a versão antiga, crie uma nova conta.');
       } else if (errCode === 'auth/weak-password' || errMsg.includes('weak-password')) {
         setError('A senha é muito fraca (mínimo 6 caracteres).');
       } else if (errCode === 'auth/operation-not-allowed' || errMsg.includes('operation-not-allowed')) {
-        setError('O método de login por E-mail/Senha não está ativado no Console do Firebase. Ative-o em Authentication > Sign-in method.');
+        setError('O método de login por E-mail/Senha não está ativado no Console do Supabase. Ative-o em Authentication.');
       } else {
         setError('Ocorreu um erro: ' + (err.message || 'Tente novamente.'));
       }
