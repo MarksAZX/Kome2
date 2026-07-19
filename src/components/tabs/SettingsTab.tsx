@@ -97,30 +97,48 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
 
   const handleSaveProfile = async () => {
     if (!profile.id) return;
+    const avatarData = avatarType === 'file' ? avatarUrl : undefined;
+    const iconData = avatarType === 'icon' ? selectedIcon : undefined;
+    
     await db.profiles.update(profile.id, {
       name: formData.name,
-      weight: Number(formData.weight),
-      height: Number(formData.height),
+      weight: Number(formData.weight) || profile.weight,
+      height: Number(formData.height) || profile.height,
       sex: formData.sex as 'M'|'F',
-      age: parseInt(formData.age) || 25,
-      frequency: parseInt(formData.frequency) || 3,
+      age: parseInt(formData.age) || profile.age || 25,
+      frequency: parseInt(formData.frequency) || profile.frequency || 3,
       targetWeight: formData.targetWeight ? Number(formData.targetWeight) : undefined,
-      avatarUrl: avatarType === 'file' ? avatarUrl : undefined,
-      iconName: avatarType === 'icon' ? selectedIcon : undefined,
+      avatarUrl: avatarData,
+      iconName: iconData,
     });
+    
+    // Also update public profile
+    await db.publicProfiles.put({
+      id: profile.id,
+      name: formData.name,
+      nickname: profile.nickname || '',
+      avatarUrl: avatarData || null,
+      iconName: iconData || 'User',
+      // xp and maxWeight are synced separately in WorkoutTab, so we just preserve them if they exist
+    });
+    
     dispatch(addToast({ message: 'Perfil salvo!', type: 'success' }));
   };
 
   const handleSaveDiet = async () => {
     if (!profile.id) return;
     
-    let finalCalories = Number(formData.goalCalories);
-    let finalWater = Number(formData.goalWater);
+    let finalCalories = Number(formData.goalCalories) || profile.goalCalories;
+    let finalWater = Number(formData.goalWater) || profile.goalWater;
     
     if (formData.autoCalculateWater) {
-      const bmr = calculateBMR(Number(formData.weight), Number(formData.height), parseInt(formData.age) || 25, formData.sex as 'M'|'F');
-      finalCalories = calculateTDEE(bmr, parseInt(formData.frequency) || 3);
-      finalWater = calculateWater(Number(formData.weight), formData.sex as 'M'|'F', parseInt(formData.frequency) || 3);
+      const w = Number(formData.weight) || profile.weight;
+      const h = Number(formData.height) || profile.height;
+      const age = parseInt(formData.age) || profile.age || 25;
+      const bmr = calculateBMR(w, h, age, formData.sex as 'M'|'F');
+      const freq = parseInt(formData.frequency) || profile.frequency || 3;
+      finalCalories = calculateTDEE(bmr, freq);
+      finalWater = calculateWater(w, formData.sex as 'M'|'F', freq);
       handleUpdate('goalCalories', finalCalories.toString());
       handleUpdate('goalWater', finalWater.toString());
     }
@@ -129,10 +147,10 @@ export function SettingsTab({ profile, onLogout }: { profile: UserProfile, onLog
       goalCalories: finalCalories,
       goalWater: finalWater,
       autoCalculateWater: formData.autoCalculateWater,
-      customCupSize: formData.customCupSize ? Number(formData.customCupSize) : undefined,
-      goalProtein: formData.goalProtein ? Number(formData.goalProtein) : undefined,
-      goalCarbs: formData.goalCarbs ? Number(formData.goalCarbs) : undefined,
-      goalFat: formData.goalFat ? Number(formData.goalFat) : undefined,
+      customCupSize: formData.customCupSize ? (Number(formData.customCupSize) || undefined) : undefined,
+      goalProtein: formData.goalProtein ? (Number(formData.goalProtein) || undefined) : undefined,
+      goalCarbs: formData.goalCarbs ? (Number(formData.goalCarbs) || undefined) : undefined,
+      goalFat: formData.goalFat ? (Number(formData.goalFat) || undefined) : undefined,
     });
     dispatch(addToast({ message: 'Metas salvas!', type: 'success' }));
   };

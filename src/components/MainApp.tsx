@@ -19,7 +19,13 @@ export function MainApp({ profileId, onLogout }: { profileId: string, onLogout: 
 
   const profile = useLiveQuery(() => db.profiles.get(profileId), [profileId]);
 
-  if (!profile) return null;
+  if (!profile) {
+    return (
+      <div className="h-full w-full bg-m3-background flex items-center justify-center">
+        <div className="animate-spin h-12 w-12 border-4 border-m3-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
 
   if (!profile.onboardingCompleted) {
     return <OnboardingScreen profile={profile} onComplete={() => {}} />;
@@ -53,23 +59,22 @@ export function MainApp({ profileId, onLogout }: { profileId: string, onLogout: 
       </AnimatePresence>
 
       {/* Main Content Area */}
-      <div className="flex-1 h-full overflow-y-auto no-scrollbar relative w-full">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, scale: 0.98, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 1.02, y: -15 }}
-            transition={{ type: "spring", stiffness: 300, damping: 30, mass: 1 }}
-            className="w-full min-h-full origin-bottom"
-          >
-            {activeTab === 'home' && <HomeTab profile={profile} onLogout={onLogout} />}
-            {activeTab === 'food' && <FoodTab profile={profile} />}
-            {activeTab === 'workout' && <WorkoutTab profile={profile} />}
-            {activeTab === 'stats' && <StatsTab profile={profile} />}
-            {activeTab === 'settings' && <SettingsTab profile={profile} onLogout={onLogout} />}
-          </motion.div>
-        </AnimatePresence>
+      <div className="flex-1 h-full relative w-full overflow-hidden">
+        <div className={`w-full h-full overflow-y-auto no-scrollbar absolute inset-0 ${activeTab === 'home' ? 'block' : 'hidden'}`}>
+          <HomeTab profile={profile} onLogout={onLogout} />
+        </div>
+        <div className={`w-full h-full overflow-y-auto no-scrollbar absolute inset-0 ${activeTab === 'food' ? 'block' : 'hidden'}`}>
+          <FoodTab profile={profile} />
+        </div>
+        <div className={`w-full h-full overflow-y-auto no-scrollbar absolute inset-0 ${activeTab === 'workout' ? 'block' : 'hidden'}`}>
+          <WorkoutTab profile={profile} />
+        </div>
+        <div className={`w-full h-full overflow-y-auto no-scrollbar absolute inset-0 ${activeTab === 'stats' ? 'block' : 'hidden'}`}>
+          <StatsTab profile={profile} />
+        </div>
+        <div className={`w-full h-full overflow-y-auto no-scrollbar absolute inset-0 ${activeTab === 'settings' ? 'block' : 'hidden'}`}>
+          <SettingsTab profile={profile} onLogout={onLogout} />
+        </div>
       </div>
     </div>
   );

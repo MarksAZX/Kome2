@@ -1,20 +1,22 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Kome - Workout & Nutrition Tracker
 
-# Run and deploy your AI Studio app
+Kome is a complete workout and nutrition tracking application built with React, Vite, and Firebase.
 
-This contains everything you need to run your app locally.
+## Features
+- Complete workout tracking with gamification (XP, Badges)
+- Nutrition logging and macro tracking
+- Real-time Leaderboard with global users
+- Full offline support with Firebase Firestore persistent local cache
+- Cross-platform support (PWA, Capacitor)
 
-View your app in AI Studio: https://ai.studio/apps/b3477dc0-8108-4735-a5f2-eb9a6c491ec7
+## Tech Stack
+- React 19 + TypeScript
+- Vite + TailwindCSS 4
+- Firebase Firestore (Database) & Auth
+- IndexedDB (Dexie) for caching
+- Lucide & Phosphor Icons
 
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Scripts
+- `npm run dev` - Start development server
+- `npm run build` - Build for production
+- `npm run lint` - Run TypeScript compiler check

@@ -721,7 +721,21 @@ export function FoodTab({ profile }: { profile: UserProfile }) {
                               <motion.button
                                 whileHover={{ scale: 1.15 }}
                                 whileTap={{ scale: 0.85 }}
-                                onClick={(e) => { e.stopPropagation(); db.foods.delete(food.id!); }}
+                                onClick={(e) => { 
+                                  e.stopPropagation(); 
+                                  setConfirmDialog({
+                                    isOpen: true,
+                                    title: "Remover Alimento",
+                                    message: `Tem certeza que deseja remover ${food.description}?`,
+                                    confirmText: "Remover",
+                                    cancelText: "Cancelar",
+                                    isDestructive: true,
+                                    onConfirm: () => {
+                                      db.foods.delete(food.id!);
+                                      closeConfirm();
+                                    }
+                                  });
+                                }}
                                 className="text-m3-error/50 hover:text-m3-error p-1"
                               >
                                 <X size={14} weight="bold" />

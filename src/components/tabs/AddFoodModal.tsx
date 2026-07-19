@@ -10,24 +10,8 @@ import { motion, AnimatePresence } from 'motion/react';
 
 import { db } from '../../db';
 import { BarcodeScanner } from './BarcodeScanner';
-
 import { USDAFood, COMMON_FOODS } from "../../lib/foods";
 
-
-const STANDARD_FOODS: USDAFood[] = [
-  { fdcId: -1, description: 'Ovo de galinha cozido', foodNutrients: [{ nutrientName: 'Energy', value: 155 }, { nutrientName: 'Protein', value: 12.6 }, { nutrientName: 'Carbohydrate, by difference', value: 1.1 }, { nutrientName: 'Total lipid (fat)', value: 10.6 }] },
-  { fdcId: -2, description: 'Ovo de galinha frito', foodNutrients: [{ nutrientName: 'Energy', value: 196 }, { nutrientName: 'Protein', value: 13.6 }, { nutrientName: 'Carbohydrate, by difference', value: 1.2 }, { nutrientName: 'Total lipid (fat)', value: 14.8 }] },
-  { fdcId: -3, description: 'Arroz branco cozido', foodNutrients: [{ nutrientName: 'Energy', value: 130 }, { nutrientName: 'Protein', value: 2.7 }, { nutrientName: 'Carbohydrate, by difference', value: 28.2 }, { nutrientName: 'Total lipid (fat)', value: 0.3 }] },
-  { fdcId: -4, description: 'Feijão carioca cozido', foodNutrients: [{ nutrientName: 'Energy', value: 76 }, { nutrientName: 'Protein', value: 4.8 }, { nutrientName: 'Carbohydrate, by difference', value: 13.6 }, { nutrientName: 'Total lipid (fat)', value: 0.5 }] },
-  { fdcId: -5, description: 'Peito de frango grelhado', foodNutrients: [{ nutrientName: 'Energy', value: 165 }, { nutrientName: 'Protein', value: 31.0 }, { nutrientName: 'Carbohydrate, by difference', value: 0 }, { nutrientName: 'Total lipid (fat)', value: 3.6 }] },
-  { fdcId: -6, description: 'Carne bovina moída cozida', foodNutrients: [{ nutrientName: 'Energy', value: 212 }, { nutrientName: 'Protein', value: 25.8 }, { nutrientName: 'Carbohydrate, by difference', value: 0 }, { nutrientName: 'Total lipid (fat)', value: 11.4 }] },
-  { fdcId: -7, description: 'Banana prata', foodNutrients: [{ nutrientName: 'Energy', value: 98 }, { nutrientName: 'Protein', value: 1.3 }, { nutrientName: 'Carbohydrate, by difference', value: 26.0 }, { nutrientName: 'Total lipid (fat)', value: 0.1 }] },
-  { fdcId: -8, description: 'Maçã Fuji', foodNutrients: [{ nutrientName: 'Energy', value: 52 }, { nutrientName: 'Protein', value: 0.3 }, { nutrientName: 'Carbohydrate, by difference', value: 13.8 }, { nutrientName: 'Total lipid (fat)', value: 0.2 }] },
-  { fdcId: -9, description: 'Pão francês', foodNutrients: [{ nutrientName: 'Energy', value: 300 }, { nutrientName: 'Protein', value: 8.0 }, { nutrientName: 'Carbohydrate, by difference', value: 58.6 }, { nutrientName: 'Total lipid (fat)', value: 3.1 }] },
-  { fdcId: -10, description: 'Leite integral', foodNutrients: [{ nutrientName: 'Energy', value: 62 }, { nutrientName: 'Protein', value: 3.3 }, { nutrientName: 'Carbohydrate, by difference', value: 4.7 }, { nutrientName: 'Total lipid (fat)', value: 3.3 }] },
-  { fdcId: -11, description: 'Queijo mussarela', foodNutrients: [{ nutrientName: 'Energy', value: 330 }, { nutrientName: 'Protein', value: 26.0 }, { nutrientName: 'Carbohydrate, by difference', value: 2.7 }, { nutrientName: 'Total lipid (fat)', value: 24.0 }] },
-  { fdcId: -12, description: 'Batata inglesa cozida', foodNutrients: [{ nutrientName: 'Energy', value: 87 }, { nutrientName: 'Protein', value: 1.9 }, { nutrientName: 'Carbohydrate, by difference', value: 20.1 }, { nutrientName: 'Total lipid (fat)', value: 0.1 }] },
-];
 
 export function AddFoodModal({
   onClose,
@@ -536,7 +520,7 @@ export function AddFoodModal({
                   foodNutrients: nutrients
                 };
 
-                // Store in Dexie
+                // Store in Firebase Firestore Cache
                 await db.foodCache.put({
                   fdcId: newFdcId,
                   description: customFoodName.trim(),
@@ -600,7 +584,7 @@ export function AddFoodModal({
               {!isLoading && !query && (
                 <div className="space-y-2">
                   <h3 className="text-sm font-bold text-m3-on-surface-variant px-1 mb-3">Comidas Comuns</h3>
-                  {STANDARD_FOODS.map((food, i) => (
+                  {COMMON_FOODS.map((food, i) => (
                     <motion.div 
                       initial={{ opacity: 0, y: 15 }}
                       animate={{ opacity: 1, y: 0 }}

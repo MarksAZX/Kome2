@@ -17,38 +17,12 @@ export default function App() {
 
   useEffect(() => {
     const handleGlobalError = (event: ErrorEvent) => {
-      // Avoid circular errors or infinite loops from third party resources
-      if (event.message?.includes('ResizeObserver') || event.message?.includes('Script error')) {
-        return;
-      }
-      dispatch(setGlobalError({
-        title: "Erro Inesperado",
-        message: event.message || "Ocorreu um erro inesperado no aplicativo."
-      }));
+      // Log errors silently instead of showing an aggressive dialog
+      console.error("Global Error Caught:", event.error || event.message);
     };
 
     const handlePromiseRejection = (event: PromiseRejectionEvent) => {
-      const reason = event.reason;
-      let msg = "Falha em operação assíncrona.";
-      if (reason) {
-        if (typeof reason === 'string') msg = reason;
-        else if (reason.message) msg = reason.message;
-        else {
-          try {
-            msg = JSON.stringify(reason);
-          } catch {
-            msg = String(reason);
-          }
-        }
-      }
-      
-      // Filter out benign Vite socket connection rejections
-      if (msg.includes('vite') || msg.includes('ws://')) return;
-
-      dispatch(setGlobalError({
-        title: "Falha de Processamento",
-        message: msg
-      }));
+      console.error("Unhandled Promise Rejection:", event.reason);
     };
 
     window.addEventListener('error', handleGlobalError);
@@ -100,7 +74,13 @@ export default function App() {
     };
   }, []);
 
-  if (!authChecked) return null;
+  if (!authChecked) {
+    return (
+      <div className="h-full w-full bg-m3-background flex items-center justify-center">
+        <div className="animate-spin h-12 w-12 border-4 border-m3-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
 
   return (
     <div className="h-full w-full bg-m3-background flex items-center justify-center overflow-hidden">

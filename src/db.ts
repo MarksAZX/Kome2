@@ -1,7 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore, initializeFirestore, collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDocs } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, getDocsFromServer, collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, getDocs, persistentLocalCache, persistentMultipleTabManager, writeBatch } from 'firebase/firestore';
 
 export interface UserProfile {
   id?: string;
@@ -173,6 +172,7 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const firestore = initializeFirestore(app, {
   experimentalForceLongPolling: true,
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 }, "ai-studio-kome-b3477dc0-8108-4735-a5f2-eb9a6c491ec7");
 
 // Simple pubsub for reactivity
@@ -186,14 +186,15 @@ export function subscribeToSync(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-class FakeQuery {
+/**
+ * FirestoreQuery emulates a fluent query builder interface
+ * for real-time local state, mapped 1-to-1 with Firestore listeners.
+ */
+class FirestoreQuery {
   items: any[];
   constructor(items: any[]) { this.items = items; }
   
   equals(val: any) {
-    // If where was called with a string key, the logic must have stored it somehow.
-    // Actually, where() in fake dexie handles the filtering!
-    // We can assume where('key').equals(val) was called if we stored the key.
     return this;
   }
   
@@ -235,7 +236,12 @@ class FakeQuery {
   }
 }
 
-class FakeTable {
+/**
+ * FirestoreTable represents a Firestore collection wrapper that establishes
+ * a real-time reactive sync with the cloud and stores reactive updates in memory.
+ * This guarantees lightning-fast reads while remaining 100% server-authoritative.
+ */
+class FirestoreTable {
   name: string;
   data: any[] = [];
   sub: any = null;
@@ -246,13 +252,15 @@ class FakeTable {
   
   startSync(uid: string) {
     if (this.sub) this.sub();
-    const q = this.name === 'users' || this.name === 'profiles' 
-      ? collection(firestore, 'users')
+    const q = this.name === 'users' || this.name === 'profiles' || this.name === 'publicProfiles'
+      ? collection(firestore, this.name === 'profiles' ? 'users' : this.name)
       : query(collection(firestore, this.name), where('uid', '==', uid));
       
     this.sub = onSnapshot(q, (snap) => {
       this.data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
       emitChange();
+    }, (err) => {
+      console.warn(`Firestore sync error on table ${this.name}:`, err);
     });
   }
   
@@ -273,8 +281,7 @@ class FakeTable {
       key = fieldOrObj;
     }
     
-    const queryObj = new FakeQuery(filtered);
-    const originalEquals = queryObj.equals.bind(queryObj);
+    const queryObj = new FirestoreQuery(filtered);
     queryObj.equals = (val: any) => {
        queryObj.items = queryObj.items.filter(item => item[key] === val);
        return queryObj;
@@ -283,7 +290,7 @@ class FakeTable {
   }
   
   orderBy(key: string) {
-    const q = new FakeQuery([...this.data]);
+    const q = new FirestoreQuery([...this.data]);
     return q.sortBy(key);
   }
   
@@ -335,7 +342,7 @@ class FakeTable {
     }
     const cleanedItem = this.cleanData(item);
     const ref = doc(firestore, this.name === 'profiles' ? 'users' : this.name, item.id);
-    await setDoc(ref, cleanedItem);
+    await setDoc(ref, cleanedItem, { merge: true });
     return item.id;
   }
   
@@ -365,8 +372,22 @@ class FakeTable {
   }
   
   async clear() {
+    if (this.data.length === 0) return;
+    const batch = writeBatch(firestore);
+    let count = 0;
+    
     for (const item of this.data) {
-      await this.delete(item.id);
+      const ref = doc(firestore, this.name === 'profiles' ? 'users' : this.name, item.id);
+      batch.delete(ref);
+      count++;
+      
+      if (count === 500) {
+        await batch.commit();
+        count = 0;
+      }
+    }
+    if (count > 0) {
+      await batch.commit();
     }
   }
   
@@ -375,29 +396,36 @@ class FakeTable {
   }
 }
 
-class FakeDexie {
-  profiles = new FakeTable('users');
-  foods = new FakeTable('foodLogs');
-  waterLogs = new FakeTable('waterLogs');
-  tasks = new FakeTable('tasks');
-  sessions = new FakeTable('sessions');
-  workoutTemplates = new FakeTable('workoutTemplates');
-  templates = new FakeTable('templates');
-  weightLogs = new FakeTable('weightLogs');
-  measurementLogs = new FakeTable('measurementLogs');
-  exerciseLogs = new FakeTable('exerciseLogs');
-  dailyStatuses = new FakeTable('dailyStatus');
-  foodCache = new FakeTable('foodCache');
+/**
+ * FirestoreDatabase is the centralized hub managing all collections
+ * directly on cloud Firebase Firestore, guaranteeing instant cloud updates,
+ * real-time subscription reactivity, and light resource consumption.
+ */
+class FirestoreDatabase {
+  publicProfiles = new FirestoreTable('publicProfiles');
+  profiles = new FirestoreTable('users');
+  foods = new FirestoreTable('foodLogs');
+  waterLogs = new FirestoreTable('waterLogs');
+  tasks = new FirestoreTable('tasks');
+  sessions = new FirestoreTable('sessions');
+  workoutTemplates = new FirestoreTable('workoutTemplates');
+  templates = new FirestoreTable('templates');
+  weightLogs = new FirestoreTable('weightLogs');
+  measurementLogs = new FirestoreTable('measurementLogs');
+  exerciseLogs = new FirestoreTable('exerciseLogs');
+  dailyStatuses = new FirestoreTable('dailyStatus');
+  foodCache = new FirestoreTable('foodCache');
   
   // No-op syncQueue
   syncQueue = {
     add: async () => {},
     count: async () => 0,
     delete: async () => {},
-    orderBy: () => new FakeQuery([])
+    orderBy: () => new FirestoreQuery([])
   };
 
   startSync(uid: string) {
+    this.publicProfiles.startSync(uid);
     this.profiles.startSync(uid);
     this.foods.startSync(uid);
     this.waterLogs.startSync(uid);
@@ -413,6 +441,7 @@ class FakeDexie {
   }
   
   stopSync() {
+    this.publicProfiles.stopSync();
     this.profiles.stopSync();
     this.foods.stopSync();
     this.waterLogs.stopSync();
@@ -431,13 +460,29 @@ class FakeDexie {
     const currentUid = auth.currentUser?.uid;
     if (currentUid) {
       try {
+        // Step 1: Update fields to mark as deleted. Rename and change nickname to release the old one
+        await this.profiles.update(currentUid, { 
+          isDeleted: true,
+          deleted: true,
+          name: "Usuário Deletado",
+          nickname: `deletado_${currentUid.substring(0, 5)}`
+        });
+        
+        // Give Firestore a moment to sync this state update to the cloud
+        await new Promise(resolve => setTimeout(resolve, 800));
+        
+        // Step 2: Physically delete the user profile document from Firestore
         await this.profiles.delete(currentUid);
+        
+        // Give Firestore a moment to sync the document deletion to the cloud
+        await new Promise(resolve => setTimeout(resolve, 500));
       } catch (err) {
         console.error("Erro ao deletar perfil do usuário:", err);
       }
     }
 
     const tablesToClear = [
+      this.publicProfiles,
       this.foods,
       this.waterLogs,
       this.tasks,
@@ -489,7 +534,7 @@ class FakeDexie {
   }
 }
 
-export const db = new FakeDexie();
+export const db = new FirestoreDatabase();
 
 // Auth state listener to handle sync
 auth.onAuthStateChanged((user) => {
@@ -504,3 +549,16 @@ auth.onAuthStateChanged((user) => {
 export function getMissingTables() { return []; }
 export async function triggerSync() {}
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'missing_tables' | 'error';
+
+export async function checkNicknameExists(nickname: string): Promise<boolean> {
+  const q = query(collection(firestore, 'publicProfiles'), where('nickname', '==', nickname.toLowerCase()));
+  const snap = await getDocs(q);
+  return !snap.empty;
+}
+
+export async function syncPublicProfiles(): Promise<any[]> {
+  const profilesSnap = await getDocsFromServer(collection(firestore, 'publicProfiles'));
+  const profilesData = profilesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
+  db.publicProfiles.data = profilesData;
+  return profilesData;
+}

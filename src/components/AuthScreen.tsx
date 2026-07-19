@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
-import { auth, firestore } from '../db';
+import { auth, db, checkNicknameExists } from '../db';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
-import { doc, setDoc, collection, query, where, getDocs } from 'firebase/firestore';
 import { UserCircle, Lock, EnvelopeSimple, At } from '@phosphor-icons/react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -31,9 +30,8 @@ export function AuthScreen({ onLogin }: { onLogin: (uid: string) => void }) {
       }
       
       try {
-        const q = query(collection(firestore, 'users'), where('nickname', '==', nickname.toLowerCase()));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
+        const exists = await checkNicknameExists(nickname);
+        if (exists) {
           setNicknameError('Nickname indisponível.');
         } else {
           setNicknameError('');
@@ -67,9 +65,8 @@ export function AuthScreen({ onLogin }: { onLogin: (uid: string) => void }) {
         }
         
         // Final double check just in case
-        const q = query(collection(firestore, 'users'), where('nickname', '==', nickname.toLowerCase()));
-        const snap = await getDocs(q);
-        if (!snap.empty) {
+        const exists = await checkNicknameExists(nickname);
+        if (exists) {
            setError('Nickname indisponível.');
            setLoading(false);
            return;
@@ -78,7 +75,8 @@ export function AuthScreen({ onLogin }: { onLogin: (uid: string) => void }) {
         const cred = await createUserWithEmailAndPassword(auth, email, password);
         
         // Create user profile
-        await setDoc(doc(firestore, 'users', cred.user.uid), {
+        await db.profiles.add({
+          id: cred.user.uid,
           uid: cred.user.uid,
           email: cred.user.email,
           name: name || nickname,
@@ -91,17 +89,35 @@ export function AuthScreen({ onLogin }: { onLogin: (uid: string) => void }) {
           frequency: 3,
         });
         
+        // Create public profile
+        await db.publicProfiles.add({
+          id: cred.user.uid,
+          uid: cred.user.uid,
+          name: name || nickname,
+          nickname: nickname.toLowerCase(),
+          xp: 0,
+          maxWeight: 0,
+          avatarUrl: null,
+          iconName: 'User'
+        });
+        
         onLogin(cred.user.uid);
       }
     } catch (err: any) {
       console.error(err);
-      if (err.code === 'auth/email-already-in-use') {
+      const errCode = err.code || '';
+      const errMsg = err.message || '';
+      if (errCode === 'auth/email-already-in-use' || errMsg.includes('email-already-in-use')) {
         setError('Este e-mail já está em uso.');
-      } else if (err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+      } else if (
+        errCode === 'auth/wrong-password' || errMsg.includes('wrong-password') ||
+        errCode === 'auth/user-not-found' || errMsg.includes('user-not-found') ||
+        errCode === 'auth/invalid-credential' || errMsg.includes('invalid-credential')
+      ) {
         setError('E-mail ou senha inválidos.');
-      } else if (err.code === 'auth/weak-password') {
+      } else if (errCode === 'auth/weak-password' || errMsg.includes('weak-password')) {
         setError('A senha é muito fraca (mínimo 6 caracteres).');
-      } else if (err.code === 'auth/operation-not-allowed') {
+      } else if (errCode === 'auth/operation-not-allowed' || errMsg.includes('operation-not-allowed')) {
         setError('O método de login por E-mail/Senha não está ativado no Console do Firebase. Ative-o em Authentication > Sign-in method.');
       } else {
         setError('Ocorreu um erro: ' + (err.message || 'Tente novamente.'));

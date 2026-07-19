@@ -1,12 +1,13 @@
+import { ConfirmDialog } from "../ui/Dialogs";
 import { AddWorkoutTemplateModal } from "./AddWorkoutTemplateModal";
 import { getTodayStr } from "../../lib/date";
 import { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useLiveQuery } from '../../hooks/useLiveQuery';
-import { db, UserProfile, ExerciseLog, firestore } from '../../db';
-import { collection, getDocs } from 'firebase/firestore';
+import { db, UserProfile, ExerciseLog, syncPublicProfiles } from '../../db';
 import { useDispatch } from 'react-redux';
 import { setGlobalError } from '../../redux/slices/uiSlice';
+import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { 
   Plus, 
   X, 
@@ -63,6 +64,41 @@ export const getPhosphorIcon = (name: string) => {
   }
 };
 
+const triggerHaptics = async (type: 'success' | 'warning' | 'error' | 'light' | 'medium' | 'heavy' | 'double') => {
+  try {
+    switch (type) {
+      case 'success':
+        await Haptics.notification({ type: NotificationType.Success });
+        break;
+      case 'warning':
+        await Haptics.notification({ type: NotificationType.Warning });
+        break;
+      case 'error':
+        await Haptics.notification({ type: NotificationType.Error });
+        break;
+      case 'light':
+        await Haptics.impact({ style: ImpactStyle.Light });
+        break;
+      case 'medium':
+        await Haptics.impact({ style: ImpactStyle.Medium });
+        break;
+      case 'heavy':
+        await Haptics.impact({ style: ImpactStyle.Heavy });
+        break;
+      case 'double':
+        await Haptics.impact({ style: ImpactStyle.Medium });
+        setTimeout(async () => {
+          try {
+            await Haptics.impact({ style: ImpactStyle.Light });
+          } catch (_) {}
+        }, 120);
+        break;
+    }
+  } catch (err) {
+    console.warn("Haptics API not available", err);
+  }
+};
+
 export function WorkoutTab({ profile }: { profile: UserProfile }) {
   const dispatch = useDispatch();
   const [activeSubTab, setActiveSubTab] = useState<'workout' | 'gamification'>('workout');
@@ -72,145 +108,91 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [xpPopup, setXpPopup] = useState<{ message: string; xp: number } | null>(null);
   
+  // Local cheer interaction states for leaderboard
+  const [cheeredAthletes, setCheeredAthletes] = useState<Record<string, boolean>>({});
+  const [cheerCounts, setCheerCounts] = useState<Record<string, number>>({});
+
   const today = getTodayStr();
   const logs = useLiveQuery(() => db.exerciseLogs.where({ profileId: profile.id!, dateStr: today }).toArray(), [profile.id]);
   const allLogs = useLiveQuery(() => db.exerciseLogs.where('profileId').equals(profile.id!).toArray(), [profile.id]);
   const customTemplates = useLiveQuery(() => db.workoutTemplates.where({ profileId: profile.id! }).toArray(), [profile.id]);
   const [isAddingTemplate, setIsAddingTemplate] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState({ isOpen: false, title: "", message: "", confirmText: "Confirmar", cancelText: "Cancelar", isDestructive: false, onConfirm: () => {} });
+  const closeConfirm = () => setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+  
+  // Real-time reactive query of public profiles via Firebase Firestore
+  const allProfiles = useLiveQuery(() => db.publicProfiles.toArray(), []);
   
   const [realLeaderboard, setRealLeaderboard] = useState<any[]>([]);
   const [isLoadingLeaderboard, setIsLoadingLeaderboard] = useState(false);
 
+  const processProfilesToLeaderboard = (profiles: any[]) => {
+    let filtered = profiles.filter(p => {
+      if (!p) return false;
+      if (p.isDeleted || p.deleted) return false;
+      if (p.name === "Usuário Deletado" || (p.nickname && p.nickname.startsWith("deletado_"))) return false;
+      if (!p.name && !p.nickname) return false;
+      return true;
+    });
+
+    const list = filtered.map((p: any) => {
+      const xp = p.xp || 0;
+      const level = Math.floor(Math.sqrt(xp / 50)) + 1;
+      const maxWeight = p.maxWeight || 0;
+      const badgeName = getWeightBadge(maxWeight).name;
+      const isUser = p.id === profile.id;
+
+      return {
+        id: p.id,
+        name: isUser ? `${p.nickname ? '@' + p.nickname : p.name} (Você)` : (p.nickname ? `@${p.nickname}` : p.name),
+        nickname: p.nickname || '',
+        xp,
+        level,
+        isCurrentUser: isUser,
+        avatarUrl: p.avatarUrl,
+        iconName: p.iconName || 'User',
+        badge: badgeName
+      };
+    });
+
+    list.sort((a, b) => b.xp - a.xp);
+    return list;
+  };
+
+  // Sync leaderboard reactively whenever allProfiles updates
+  useEffect(() => {
+    if (allProfiles) {
+      setRealLeaderboard(processProfilesToLeaderboard(allProfiles));
+    }
+  }, [allProfiles, profile.id]);
+
+  // Handle manual/forced server refresh, completely bypassing local caches to guarantee deleted users disappear
   const fetchRealLeaderboard = async () => {
     setIsLoadingLeaderboard(true);
+    triggerHaptics('medium');
     try {
-      const profilesSnap = await getDocs(collection(firestore, 'users'));
-      let profilesData = profilesSnap.docs
-        .map(doc => ({ id: doc.id, ...doc.data() as any }))
-        .filter(p => p && p.name && !p.isDeleted);
-
-      // Seed realistic competing gym users if database is empty/has only the current user
-      if (profilesData.length <= 1) {
-        const seedCompetitors = [
-          { id: 'seed_1', name: 'Alex "The Tank" Silva', nickname: 'thetank', xp: 14500, maxWeight: 180, iconName: 'Flame', athleteType: 'powerlifter' },
-          { id: 'seed_2', name: 'Mariana "Strong" Souza', nickname: 'maristrong', xp: 12400, maxWeight: 140, iconName: 'Shield', athleteType: 'regular' },
-          { id: 'seed_3', name: 'Giga Chad', nickname: 'gigachad', xp: 21000, maxWeight: 220, iconName: 'Crown', athleteType: 'powerlifter' },
-          { id: 'seed_4', name: 'Felipe Monster', nickname: 'felipemonster', xp: 8500, maxWeight: 130, iconName: 'Lightning', athleteType: 'regular' },
-          { id: 'seed_5', name: 'Julia "Cross" Fit', nickname: 'juliafit', xp: 6200, maxWeight: 90, iconName: 'Sparkle', athleteType: 'regular' },
-          { id: 'seed_6', name: 'Frango Consciente', nickname: 'franguinho', xp: 1200, maxWeight: 40, iconName: 'Egg', athleteType: 'sedentary' },
-        ];
-        profilesData = [...profilesData, ...seedCompetitors];
-      }
-
-      const list = profilesData.map((p: any) => {
-        const xp = p.xp || 0;
-        const level = Math.floor(Math.sqrt(xp / 50)) + 1;
-        const maxWeight = p.maxWeight || 0;
-        const badgeName = getWeightBadge(maxWeight).name;
-        const isUser = p.id === profile.id;
-
-        return {
-          id: p.id,
-          name: isUser ? `${p.nickname ? '@' + p.nickname : p.name} (Você)` : (p.nickname ? `@${p.nickname}` : p.name),
-          xp,
-          level,
-          isCurrentUser: isUser,
-          avatarUrl: p.avatarUrl,
-          iconName: p.iconName || 'User',
-          badge: badgeName
-        };
-      });
-
-      list.sort((a, b) => b.xp - a.xp);
-      setRealLeaderboard(list);
+      const profilesData = await syncPublicProfiles();
+      
+      const processed = processProfilesToLeaderboard(profilesData);
+      setRealLeaderboard(processed);
+      triggerHaptics('success');
     } catch (e) {
       console.error('Erro ao buscar placar em tempo real:', e);
+      triggerHaptics('error');
     } finally {
       setIsLoadingLeaderboard(false);
     }
   };
 
   const checkWeightPlausibility = (exercise: string, weight: number): { plausible: boolean; message: string } => {
-    const nameLower = exercise.toLowerCase();
-    
-    // Hard overall limit - nobody is lifting more than 500kg on any standard exercise
-    if (weight > 500) {
+    // Hard overall limit to prevent typo outliers that ruin the leaderboard (e.g. 10000kg)
+    // Allowed up to 1200kg to account for very heavy Leg Press
+    if (weight > 1200) {
       return {
         plausible: false,
-        message: `O peso de ${weight}kg é considerado irrealista e humanamente impossível para qualquer exercício físico clássico. Por favor, registre um valor compatível.`
+        message: `O peso de ${weight}kg é considerado inválido (acima do limite de segurança do app).`
       };
     }
-
-    // Bench press (Supino)
-    if (nameLower.includes('supino') || nameLower.includes('bench press')) {
-      const athlete = profile.athleteType || 'regular';
-      const limit = athlete === 'powerlifter' ? 320 : 220;
-      if (weight > limit) {
-        return {
-          plausible: false,
-          message: `O peso de ${weight}kg no Supino é excessivo e não condiz com seu perfil de atleta (${athlete === 'powerlifter' ? 'Powerlifter' : 'Academia normal'}). O recorde mundial é extremamente restrito. Insira um peso válido.`
-        };
-      }
-    }
-
-    // Squat (Agachamento)
-    if (nameLower.includes('agachamento') || nameLower.includes('squat')) {
-      const athlete = profile.athleteType || 'regular';
-      const limit = athlete === 'powerlifter' ? 420 : 300;
-      if (weight > limit) {
-        return {
-          plausible: false,
-          message: `O peso de ${weight}kg no Agachamento é irrealista para seu perfil de atleta (${athlete === 'powerlifter' ? 'Powerlifter' : 'Academia normal'}).`
-        };
-      }
-    }
-
-    // Deadlift (Levantamento Terra)
-    if (nameLower.includes('terra') || nameLower.includes('deadlift')) {
-      const athlete = profile.athleteType || 'regular';
-      const limit = athlete === 'powerlifter' ? 480 : 320;
-      if (weight > limit) {
-        return {
-          plausible: false,
-          message: `O peso de ${weight}kg no Levantamento Terra ultrapassa os limites plausíveis de segurança para seu perfil.`
-        };
-      }
-    }
-
-    // Bicep Curls (Rosca)
-    if (nameLower.includes('rosca') || nameLower.includes('bicep') || nameLower.includes('curl')) {
-      const limit = 90;
-      if (weight > limit) {
-        return {
-          plausible: false,
-          message: `O peso de ${weight}kg para Rosca/Bíceps é anatomicamente impossível para articulações normais.`
-        };
-      }
-    }
-
-    // Lateral raises (Elevação Lateral)
-    if (nameLower.includes('lateral') || nameLower.includes('elevação lateral')) {
-      const limit = 60;
-      if (weight > limit) {
-        return {
-          plausible: false,
-          message: `O peso de ${weight}kg para Elevação Lateral é incompatível com a integridade física do manguito rotador.`
-        };
-      }
-    }
-
-    // Overhead Press (Desenvolvimento)
-    if (nameLower.includes('desenvolvimento') || nameLower.includes('press') || nameLower.includes('over')) {
-      const athlete = profile.athleteType || 'regular';
-      const limit = athlete === 'powerlifter' ? 190 : 130;
-      if (weight > limit) {
-        return {
-          plausible: false,
-          message: `O peso de ${weight}kg no Desenvolvimento/Overhead Press é perigosamente alto e não realista.`
-        };
-      }
-    }
-
     return { plausible: true, message: "" };
   };
 
@@ -271,10 +253,14 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
 
   useEffect(() => {
     const updateStats = async () => {
-      if (profile.id && userXP > 0) {
+      if (profile.id) {
         try {
-          const { doc, updateDoc } = await import('firebase/firestore');
-          await updateDoc(doc(firestore, 'users', profile.id), {
+          await db.publicProfiles.put({
+            id: profile.id,
+            name: profile.name,
+            nickname: profile.nickname || '',
+            avatarUrl: profile.avatarUrl || null,
+            iconName: profile.iconName || 'User',
             xp: userXP,
             maxWeight: maxSingleWeight
           });
@@ -356,8 +342,15 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
     return list.sort((a, b) => b.xp - a.xp);
   }, [realLeaderboard, profile, userXP, userLevel, maxSingleWeight]);
 
-  const handleAddSet = () => setSets([...sets, { weight: 0, reps: 0, isPerSide: sets[sets.length - 1]?.isPerSide || false }]);
-  const handleRemoveSet = (index: number) => setSets(sets.filter((_, i) => i !== index));
+  const handleAddSet = () => {
+    triggerHaptics('light');
+    setSets([...sets, { weight: 0, reps: 0, isPerSide: sets[sets.length - 1]?.isPerSide || false }]);
+  };
+  
+  const handleRemoveSet = (index: number) => {
+    triggerHaptics('light');
+    setSets(sets.filter((_, i) => i !== index));
+  };
 
   const handleSaveExercise = async () => {
     if (!exerciseName.trim() || !profile.id) return;
@@ -370,11 +363,22 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
       const effectiveWeight = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
       const validation = checkWeightPlausibility(exerciseName, effectiveWeight);
       if (!validation.plausible) {
+        triggerHaptics('error');
         dispatch(setGlobalError({
           title: "Peso Suspeito Detectado",
           message: validation.message
         }));
         return; // Stop execution
+      }
+    }
+
+    // Check if this breaks a Personal Record
+    let isPRBreak = false;
+    for (const set of validSets) {
+      const effectiveW = set.isPerSide ? (set.weight || 0) * 2 : (set.weight || 0);
+      if (isPersonalRecord(exerciseName, effectiveW)) {
+        isPRBreak = true;
+        break;
       }
     }
 
@@ -400,8 +404,14 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
       await db.dailyStatuses.add({ profileId: profile.id, dateStr: today, isTrainingDay: true, timestamp: Date.now() });
     }
 
-    // Trigger pop-up feedback
-    setXpPopup({ message: `"${exerciseName}" concluído!`, xp: gainedXP });
+    // Trigger pop-up feedback and haptic feedback
+    if (isPRBreak) {
+      triggerHaptics('double');
+      setXpPopup({ message: `🔥 NOVO RECORDE PESSOAL! "${exerciseName}" concluído!`, xp: gainedXP });
+    } else {
+      triggerHaptics('success');
+      setXpPopup({ message: `"${exerciseName}" concluído!`, xp: gainedXP });
+    }
     setTimeout(() => setXpPopup(null), 3000);
 
     setExerciseName('');
@@ -410,7 +420,19 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
   };
 
   const handleRemoveExercise = async (id: string) => {
-    await db.exerciseLogs.delete(id);
+    const log = logs?.find(l => l.id === id);
+    setConfirmDialog({
+      isOpen: true,
+      title: "Remover Exercício",
+      message: `Tem certeza que deseja remover ${log?.exerciseName || 'este exercício'}?`,
+      confirmText: "Remover",
+      cancelText: "Cancelar",
+      isDestructive: true,
+      onConfirm: async () => {
+        await db.exerciseLogs.delete(id);
+        closeConfirm();
+      }
+    });
   };
 
   const handleExerciseNameChange = (name: string) => {
@@ -909,7 +931,7 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
             </div>
             {[...(customTemplates || [])].map(workout => (
               <div 
-                key={workout.name}
+                key={(workout as any).id || workout.name}
                 className="w-full bg-m3-surface-container-low rounded-2xl border border-m3-outline/10 text-left overflow-hidden"
               >
                 <div className="p-4 bg-m3-surface-container/30">
@@ -918,8 +940,22 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                       <span className="font-bold text-m3-on-surface">{workout.name}</span>
                       {(workout as any).id && (
                         <button 
-                          onClick={() => db.workoutTemplates.delete((workout as any).id)} 
-                          className="p-1 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 rounded-full transition-colors"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            try {
+                              const tid = (workout as any).id;
+                              triggerHaptics('warning');
+                              await db.workoutTemplates.delete(tid);
+                              setXpPopup({ message: `Treino "${workout.name}" deletado com sucesso!`, xp: 0 });
+                              setTimeout(() => setXpPopup(null), 2500);
+                            } catch (err) {
+                              console.error("Erro ao deletar treino:", err);
+                              triggerHaptics('error');
+                            }
+                          }}
+                          className="p-1.5 text-red-500/70 hover:text-red-500 hover:bg-red-500/10 rounded-full transition-colors cursor-pointer flex items-center justify-center"
+                          title="Excluir treino pré-definido"
                         >
                           <Trash size={14} weight="bold" />
                         </button>
@@ -1105,9 +1141,41 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
                         </p>
                       </div>
                     </div>
-                    <span className="font-black text-xs text-m3-on-background bg-m3-surface-container px-3 py-1.5 rounded-full border border-m3-outline/10 ml-2 shadow-inner shrink-0">
-                      {entry.xp} XP
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      {!isUser && (
+                        <button
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            triggerHaptics('double');
+                            const athleteId = entry.id;
+                            const athleteName = entry.name.replace(' (Você)', '');
+                            
+                            setCheeredAthletes(prev => ({ ...prev, [athleteId]: true }));
+                            setCheerCounts(prev => ({ ...prev, [athleteId]: (prev[athleteId] || 0) + 1 }));
+                            
+                            setXpPopup({ 
+                              message: `🔥 Incentivo enviado para ${athleteName}! Força total! 💪🏋️`, 
+                              xp: 0 
+                            });
+                            setTimeout(() => setXpPopup(null), 3500);
+                          }}
+                          className={`p-1.5 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1 text-xs font-bold border ${
+                            cheeredAthletes[entry.id]
+                              ? 'bg-amber-500/20 border-amber-500/40 text-amber-500 scale-105 shadow-sm'
+                              : 'bg-m3-surface-container-highest/60 hover:bg-m3-surface-container-highest/90 border-m3-outline/5 text-m3-on-surface-variant hover:text-amber-500 hover:scale-105 active:scale-95'
+                          }`}
+                          title="Incentivar atleta"
+                        >
+                          <Flame size={14} weight={cheeredAthletes[entry.id] ? "fill" : "bold"} className={cheeredAthletes[entry.id] ? "animate-pulse" : ""} />
+                          {cheerCounts[entry.id] > 0 && (
+                            <span className="text-[10px] font-black">{cheerCounts[entry.id]}</span>
+                          )}
+                        </button>
+                      )}
+                      <span className="font-black text-xs text-m3-on-background bg-m3-surface-container px-3 py-1.5 rounded-full border border-m3-outline/10 shadow-inner">
+                        {entry.xp} XP
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -1169,11 +1237,12 @@ export function WorkoutTab({ profile }: { profile: UserProfile }) {
 
       <AnimatePresence>
         {isAddingTemplate && (
-          <AddWorkoutTemplateModal isOpen={isAddingTemplate} profileId={profile.id!}  
-            onClose={() => setIsAddingTemplate(false)} 
+          <AddWorkoutTemplateModal isOpen={isAddingTemplate} profileId={profile.id!}
+              onClose={() => setIsAddingTemplate(false)} 
           />
         )}
       </AnimatePresence>
+      <ConfirmDialog isOpen={confirmDialog.isOpen} title={confirmDialog.title} message={confirmDialog.message} confirmText={confirmDialog.confirmText} cancelText={confirmDialog.cancelText} isDestructive={confirmDialog.isDestructive} onConfirm={confirmDialog.onConfirm} onCancel={closeConfirm} />
     </div>
   );
 }

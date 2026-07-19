@@ -14,9 +14,14 @@ service cloud.firestore {
     // Users collection: users can read anyone's profile for the leaderboard
     // and for nickname availability checks during signup.
     match /users/{userId} {
-      allow read: if true;
+      allow read, update, delete: if isAuthenticated() && request.auth.uid == userId;
       allow create: if isAuthenticated() && request.auth.uid == userId;
-      allow update: if isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Public profiles for leaderboard and nickname checks
+    match /publicProfiles/{userId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated() && request.auth.uid == userId;
       allow delete: if isAuthenticated() && request.auth.uid == userId;
     }
     
